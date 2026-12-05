@@ -79,9 +79,10 @@ service.
 
 **A4. Infrastructure providers.** Supabase and Render see the user's network
 metadata: IP address, timing and request sizes. Vercel sees the same for
-specialists. Supabase stores the database content. Render and Groq see the
-text of AI lawyer questions. Groq receives them from the AI lawyer service,
-not directly from the phone.
+specialists. OpenFreeMap, the map tile provider, sees the user's IP address and
+the map area viewed. Supabase stores the database content. Render and Groq
+see the text of AI lawyer questions. Groq receives them from the AI lawyer
+service, not directly from the phone.
 
 ## 4. Threats and controls
 
@@ -138,6 +139,7 @@ verification tasks.
 | **I4.** A server learns the user's location | The help-point list is bundled with the app or downloaded in full, and distances are computed on the phone. Coordinates never leave the phone. | AAP-70 | Capture the traffic of a debug build while using the yellow button. No request contains coordinates. |
 | **I5.** The trusted contact leaves the phone | The contact is stored only on the phone, encrypted, and is never synced. | AAP-69 | AAP-56: capture traffic while saving and using the contact, and inspect the app data |
 | **I6.** Deleted data stays with providers | Deletion removes the user's rows and auth account. Residual: provider backups keep data until they expire, and Groq retention is not yet known. | AAP-47 | AAP-47: after deletion, sign-in with the old ID and phrase fails and no rows remain |
+| **I7.** The tile provider sees which map area is viewed | The default view is a list of help points sorted by distance, and it works offline. The map opens only on request, inside the app: MapLibre with OpenFreeMap tiles, without a Google key. No location is sent with tile requests. Residual: the viewed area may be near the user. | AAP-70 | Capture the traffic of a debug build. The list makes no tile requests until the map is opened, and tile requests carry only the tile path, with no position or user ID added. |
 
 ### Verification rules
 
@@ -156,9 +158,10 @@ not address the following risks.
 - **Spyware on the phone.** Stalkerware, remote access tools, malicious
   keyboards or accessibility services, and rooted phones can read the screen
   and keystrokes and bypass FLAG_SECURE. The app cannot reliably detect them.
-- **Network metadata.** Supabase, Render, Vercel and the network operator see
-  IP addresses, timing and the domains contacted. A home router controlled by
-  the abuser can show that the phone connected to Supabase or Render.
+- **Network metadata.** Supabase, Render, Vercel, OpenFreeMap and the network
+  operator see IP addresses, timing and the domains contacted. A home router
+  controlled by the abuser can show that the phone connected to Supabase or
+  Render.
 - **Call and SMS traces in system apps.** SOS calls stay in the call log and
   with the mobile operator. SMS to the trusted contact stay in the messaging
   app and on the contact's phone. The app cannot delete them. The offline
@@ -183,10 +186,6 @@ not address the following risks.
    This includes whether the red button calls directly or opens the dialer
    with the number filled in. A direct call needs the CALL_PHONE permission,
    which is visible in app info.
-3. **Map for help points.** If help points are shown on an online map, the map
-   provider sees which area is viewed, and that area is close to the user's
-   location. The options are a list only, an offline map, or accepting and
-   documenting the leak. AAP-70 decides.
-4. **Retention periods.** It is not yet agreed how long messages and inactive
+3. **Retention periods.** It is not yet agreed how long messages and inactive
    accounts are kept, or how long Supabase backups keep deleted data. AAP-47
    decides.

@@ -14,7 +14,7 @@ Status: design target. None of this is implemented yet.
 | anon | Anyone without a session, holding only the publishable key | `anon` | No session |
 | user | A person using the mobile app, signed in anonymously through Supabase | `authenticated` | A row in `users` with `id = auth.uid()` |
 | specialist | A psychologist or lawyer who works on the requests assigned to them | `authenticated` | A row in `specialists` with `user_id = auth.uid()` |
-| admin | Manages specialists, help points, guides, resources and settings | `authenticated` | An entry for `auth.uid()` in a server-side admin list (Section 6) |
+| admin | Manages specialists, help points, guides, resources and settings | `authenticated` | A row in `admins` with `user_id = auth.uid()` |
 | service_role | Server only: the AI lawyer service and server functions | `service_role` | The secret key. Bypasses RLS. |
 
 ### Rules
@@ -22,7 +22,7 @@ Status: design target. None of this is implemented yet.
 1. **Deny by default.** RLS is enabled on every table. Any operation that
    Section 2 does not allow is denied.
 2. **Roles come only from server tables.** The specialist and admin roles are
-   read only from `specialists` and the admin list, which users cannot change.
+   read only from `specialists` and `admins`, which users cannot change.
    Policies never use `user_metadata` or any other value that a user can edit
    (S2).
 3. **One role per account.** The matrix assumes that an account is a user, a
@@ -34,10 +34,11 @@ Status: design target. None of this is implemented yet.
 6. **Column limits need more than RLS.** RLS filters rows, not columns. Where a
    cell limits columns (`requests.status`, `specialists.user_id`), enforce the
    limit with column privileges or a trigger.
-7. **Role lookups inside policies.** A policy that checks `specialists` or the
-   admin list must be able to see the caller's own row there, through a SELECT
-   policy or a `SECURITY DEFINER` helper with a fixed `search_path`. Otherwise
-   RLS hides the row and the check always fails.
+7. **Role lookups inside policies.** Specialists can read their own row in
+   `specialists`, so policies can look it up directly. No client role reads
+   `admins`, so policies check it through a `SECURITY DEFINER` helper with a
+   fixed `search_path`. Without this, RLS hides the row and the check always
+   fails.
 
 ### Notation
 
@@ -61,6 +62,7 @@ Each cell lists the operations a role may perform and the rows they apply to.
 |---|---|---|---|---|---|
 | `users` | — | SELECT: own row (`id = auth.uid()`)<br>INSERT, UPDATE, DELETE: — | — | — | All |
 | `specialists` | — | — | SELECT: own row (`user_id = auth.uid()`)<br>INSERT, UPDATE, DELETE: — | SELECT: all rows<br>UPDATE: all rows, every column except `user_id`<br>DELETE: all rows<br>INSERT: — (only through the create-specialist function) | All |
+| `admins` | — | — | — | — | All |
 | `requests` | — | SELECT: own requests<br>INSERT: own requests (`user_id = auth.uid()`), and the caller is a user<br>UPDATE: —<br>DELETE: own requests, only through the delete function | SELECT: assigned requests<br>UPDATE: assigned requests, `status` column only<br>INSERT, DELETE: — | — | All |
 | `messages` | — | SELECT: in own requests<br>INSERT: in own requests, with `author_id = auth.uid()`<br>UPDATE, DELETE: — | SELECT: in assigned requests<br>INSERT: in assigned requests, with `author_id = auth.uid()`<br>UPDATE, DELETE: — | — | All |
 | `audit_events` | — | — | — | SELECT: all rows<br>INSERT, UPDATE, DELETE: — | All |
@@ -79,6 +81,8 @@ Each cell lists the operations a role may perform and the rows they apply to.
   create-specialist function. Admin cannot change `user_id`, the link to the
   auth account. Otherwise an admin could point a specialist row at their own
   account and read that specialist's requests.
+- **`admins`.** One row per admin, keyed by `user_id`. Only service_role
+  writes it, and no client role reads it (rule 7).
 - **`requests`.** When a request is created, the server sets `specialist_id`
   from its category (automatic assignment) and sets the initial `status`.
   Values the client sends for these two columns never take effect. Users
@@ -120,7 +124,7 @@ checks gets an error.
 | Function | Called by | Checks | Effect |
 |---|---|---|---|
 | Recover access | The app on a new device, from its anonymous session | The ID and phrase against `recovery_hash` (bcrypt). At most 5 attempts per ID per 15 minutes. The same error for an unknown ID and a wrong phrase (X1). | Gives the caller access to the account with that ID; AAP-41 defines how. The only way `recovery_hash` changes. |
-| Create specialist account | Admin, from the web workspace | The caller is in the admin list | Creates the auth account and the `specialists` row linked to it by `user_id`. The only way to add a specialist: there is no self sign-up. |
+| Create specialist account | Admin, from the web workspace | The caller has a row in `admins` | Creates the auth account and the `specialists` row linked to it by `user_id`. The only way to add a specialist: there is no self sign-up. |
 | Delete own request | User, from the app | `requests.user_id = auth.uid()` | Deletes the request and all its messages. The only way for a client to delete requests and messages. |
 
 Server-side logic that clients do not call:
@@ -172,6 +176,7 @@ transition that AAP-43 allows. Rows 9 and 21 remove data, so run them last.
 | 26 | Insert, change or delete rows in `safe_points`, `guides` or `resources` | deny | deny | deny | deny | allow |
 | 27 | Read or write `law_chunks` | deny | deny | deny | deny | deny |
 | 28 | Read or change `settings` | deny | deny | deny | deny | allow |
+| 29 | Insert, change or delete rows in `admins` | deny | deny | deny | deny | deny |
 
 Also check:
 
@@ -182,10 +187,7 @@ Also check:
 
 ## 6. Open points
 
-1. **Admin list.** None of the ten tables holds the admin role. The schema
-   needs a server-side admin list, for example an `admins` table, that only
-   service_role writes. AAP-40 decides where it lives.
-2. **First `recovery_hash`.** The recovery function is the only way to change
+1. **First `recovery_hash`.** The recovery function is the only way to change
    `recovery_hash`. How the `users` row and its first hash are created at first
    sign-in, by a trigger or by a server function, is not decided here. AAP-41
    defines it. The client never writes the hash directly.
@@ -197,7 +199,7 @@ Threats from `docs/security/threat-model.md` that this matrix addresses:
 | Threat | How the matrix addresses it | Test rows |
 |---|---|---|
 | **S1.** A specialist reads conversations not assigned to them | Specialists read and write only in assigned requests. Realtime follows the same rule. | 5, 6, 10, 11, 14 |
-| **S2.** Someone gives themselves the specialist role or an assignment | Roles come only from server tables, never from metadata. Specialists are created only by the server function, and `user_id` cannot be changed. The server sets the assignment. | 7, 17, 18, 20, 22 |
+| **S2.** Someone gives themselves the specialist role or an assignment | Roles come only from server tables, never from metadata. Only service_role writes `admins`. Specialists are created only by the server function, and `user_id` cannot be changed. The server sets the assignment. | 7, 17, 18, 20, 22, 29 |
 | **S3.** A specialist tries to identify a user | Specialists have no access to `users`. They see only assigned requests and their messages. | 1 |
 | **X3.** Reading or changing other users' data with the publishable key | Deny by default, own-row conditions, the author check on messages, no client events on Realtime channels, and no access for anon. | 1–15, check without a session |
 
@@ -205,7 +207,7 @@ Tasks that implement and check the matrix:
 
 | Task | Part of the matrix |
 |---|---|
-| AAP-40 | RLS policies and column limits for every table (Section 2), and the admin list (Section 6) |
+| AAP-40 | RLS policies and column limits for every table, including `admins` (Section 2) |
 | AAP-41 | Anonymous sign-in, the `users` table and the recovery function |
 | AAP-43 | Requests, messages, automatic assignment and Realtime (Sections 2 to 4) |
 | AAP-48 | Admin access to `specialists`, `safe_points`, `guides`, `resources` and `settings`, and the create-specialist function |

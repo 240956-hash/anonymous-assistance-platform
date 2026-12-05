@@ -51,3 +51,48 @@ Status: design target. None of this is implemented yet.
 - Column names (`id`, `user_id`, `specialist_id`, `request_id`, `author_id`,
   `status`, `recovery_hash`) are the ones this matrix assumes. If the schema
   uses other names, the conditions stay the same.
+
+## 2. Table access
+
+Each cell lists the operations a role may perform and the rows they apply to.
+"—" means no access. "All" means every operation on every row.
+
+| Table | anon | user | specialist | admin | service_role |
+|---|---|---|---|---|---|
+| `users` | — | SELECT: own row (`id = auth.uid()`)<br>INSERT, UPDATE, DELETE: — | — | — | All |
+| `specialists` | — | — | SELECT: own row (`user_id = auth.uid()`)<br>INSERT, UPDATE, DELETE: — | SELECT: all rows<br>UPDATE: all rows, every column except `user_id`<br>DELETE: all rows<br>INSERT: — (only through the create-specialist function) | All |
+| `requests` | — | SELECT: own requests<br>INSERT: own requests (`user_id = auth.uid()`), and the caller is a user<br>UPDATE: —<br>DELETE: own requests, only through the delete function | SELECT: assigned requests<br>UPDATE: assigned requests, `status` column only<br>INSERT, DELETE: — | — | All |
+| `messages` | — | SELECT: in own requests<br>INSERT: in own requests, with `author_id = auth.uid()`<br>UPDATE, DELETE: — | SELECT: in assigned requests<br>INSERT: in assigned requests, with `author_id = auth.uid()`<br>UPDATE, DELETE: — | — | All |
+| `audit_events` | — | — | — | SELECT: all rows<br>INSERT, UPDATE, DELETE: — | All |
+| `safe_points` | — | SELECT: all rows<br>INSERT, UPDATE, DELETE: — | SELECT: all rows<br>INSERT, UPDATE, DELETE: — | SELECT, INSERT, UPDATE, DELETE: all rows | All |
+| `guides` | — | SELECT: all rows<br>INSERT, UPDATE, DELETE: — | SELECT: all rows<br>INSERT, UPDATE, DELETE: — | SELECT, INSERT, UPDATE, DELETE: all rows | All |
+| `resources` | — | SELECT: all rows<br>INSERT, UPDATE, DELETE: — | SELECT: all rows<br>INSERT, UPDATE, DELETE: — | SELECT, INSERT, UPDATE, DELETE: all rows | All |
+| `law_chunks` | — | — | — | — | All (AI lawyer service) |
+| `settings` | — | — | — | SELECT, INSERT, UPDATE, DELETE: all rows | All |
+
+### Notes by table
+
+- **`users`.** The client never writes `recovery_hash`; it changes only through
+  the recovery function (Section 4). How the row and its first hash are created
+  at first sign-in is an open point (Section 6).
+- **`specialists`.** New specialists are added only through the
+  create-specialist function. Admin cannot change `user_id`, the link to the
+  auth account. Otherwise an admin could point a specialist row at their own
+  account and read that specialist's requests.
+- **`requests`.** When a request is created, the server sets `specialist_id`
+  from its category (automatic assignment) and sets the initial `status`.
+  Values the client sends for these two columns never take effect. Users
+  cannot change the status. Allowed status values and transitions are defined
+  in AAP-43.
+- **`requests` and `messages` for admin.** Admin has no access to requests or
+  messages. Assignment is automatic, so admin does not need request texts.
+  This is a deliberate minimisation of access. Residual: an admin can create a
+  specialist account, sign in with it and receive new requests of its
+  category. Only organisational rules cover this.
+- **`messages`.** `author_id = auth.uid()` stops a client from writing in
+  someone else's name. Messages are never edited or deleted one by one. They
+  are deleted together with their request (Section 4).
+- **`audit_events`.** Only triggers and server functions write this table.
+  Entries contain no request or message text.
+- **`law_chunks`.** Only the AI lawyer service reads and writes this table,
+  with service_role.

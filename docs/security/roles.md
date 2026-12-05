@@ -15,7 +15,7 @@ Status: design target. None of this is implemented yet.
 | user | A person using the mobile app, signed in anonymously through Supabase | `authenticated` | A row in `users` with `id = auth.uid()` |
 | specialist | A psychologist or lawyer who works on the requests assigned to them | `authenticated` | A row in `specialists` with `user_id = auth.uid()` |
 | admin | Manages specialists, help points, guides, resources and settings | `authenticated` | A row in `admins` with `user_id = auth.uid()` |
-| service_role | Server only: the AI lawyer service and server functions | `service_role` | The secret key. Bypasses RLS. |
+| service_role | Server only: the AI lawyer service and Supabase Edge Functions | `service_role` | The secret key. Bypasses RLS. |
 
 ### Rules
 
@@ -29,8 +29,12 @@ Status: design target. None of this is implemented yet.
    specialist or an admin, never more than one.
 4. **anon has no access to any table.** The app always signs in anonymously
    before it reads or writes data.
-5. **service_role bypasses RLS.** Server code that uses it checks the caller
-   itself. The secret key never reaches the app or the specialist web (X4).
+5. **Privileged code checks the caller itself.** service_role (the AI lawyer
+   service and Edge Functions) and Postgres functions with `SECURITY DEFINER`
+   act with more rights than the caller, so they check the caller themselves.
+   The secret key is kept only in the AI lawyer service environment, the Edge
+   Functions secrets and GitHub Secrets. It never reaches the app or the
+   specialist web (X4).
 6. **Column limits need more than RLS.** RLS filters rows, not columns. Where a
    cell limits columns (`requests.status`, `specialists.user_id`), enforce the
    limit with column privileges or a trigger.
@@ -117,15 +121,17 @@ Each cell lists the operations a role may perform and the rows they apply to.
 
 ## 4. Server functions
 
-These functions run on the server with service_role. Because service_role
-bypasses RLS, each function checks the caller itself. A caller that fails the
-checks gets an error.
+Each function runs either as a Postgres function with `SECURITY DEFINER` and
+a fixed `search_path`, which needs no secret key, or as a Supabase Edge
+Function with service_role, whose secret key is kept in the Edge Functions
+secrets. Both act with more rights than the caller, so each function checks
+the caller itself. A caller that fails the checks gets an error.
 
-| Function | Called by | Checks | Effect |
-|---|---|---|---|
-| Recover access | The app on a new device, from its anonymous session | The ID and phrase against `recovery_hash` (bcrypt). At most 5 attempts per ID per 15 minutes. The same error for an unknown ID and a wrong phrase (X1). | Gives the caller access to the account with that ID; AAP-41 defines how. The only way `recovery_hash` changes. |
-| Create specialist account | Admin, from the web workspace | The caller has a row in `admins` | Creates the auth account and the `specialists` row linked to it by `user_id`. The only way to add a specialist: there is no self sign-up. |
-| Delete own request | User, from the app | `requests.user_id = auth.uid()` | Deletes the request and all its messages. The only way for a client to delete requests and messages. |
+| Function | Runs as | Called by | Checks | Effect |
+|---|---|---|---|---|
+| Recover access | Postgres, `SECURITY DEFINER` | The app on a new device, from its anonymous session | The ID and phrase against `recovery_hash` (bcrypt). At most 5 attempts per ID per 15 minutes. The same error for an unknown ID and a wrong phrase (X1). | Gives the caller access to the account with that ID; AAP-41 defines how. The only way `recovery_hash` changes. |
+| Create specialist account | Edge Function, service_role | Admin, from the web workspace | The caller has a row in `admins` | Creates the auth account and the `specialists` row linked to it by `user_id`. The only way to add a specialist: there is no self sign-up. |
+| Delete own request | Postgres, `SECURITY DEFINER` | User, from the app | `requests.user_id = auth.uid()` | Deletes the request and all its messages. The only way for a client to delete requests and messages. |
 
 Server-side logic that clients do not call:
 

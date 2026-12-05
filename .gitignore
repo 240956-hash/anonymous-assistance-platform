@@ -1,17 +1,42 @@
+# Secrets: only .env.example files are committed
+.env
+.env.*
+!.env.example
+
+# Node, Expo, React
+node_modules/
+.expo/
+dist/
+build/
+web-build/
+.vercel/
+npm-debug.log*
+yarn-error.log*
+
+# Android signing and build artifacts
+*.apk
+*.aab
+*.jks
+*.keystore
+*.p8
+*.p12
+*.key
+
+# Python (ai-service)
 .venv/
 venv/
 __pycache__/
 *.py[cod]
-.env
-.env.*
-!.env.example
-*.sqlite3
-*.sqlite3-*
-staticfiles/
+.pytest_cache/
 .coverage
 htmlcov/
-.pytest_cache/
+
+# Supabase CLI local state
+supabase/.branches/
+supabase/.temp/
+
+# OS and editors
+.DS_Store
 .idea/
 .vscode/
 *.log
-uploads/

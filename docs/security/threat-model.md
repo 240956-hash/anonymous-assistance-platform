@@ -57,7 +57,7 @@ phone but has no access to the servers.
 | Fact of using the app | The installed app and its traces on the phone: app list, permissions, APK download, call and SMS history, network connections | The abuser learns that the user is seeking help. This is the main risk of escalation. |
 | Text of requests and chat messages | Supabase database, Realtime traffic, the screens of the user and the assigned specialist | Reveals abuse, plans to leave, places and people |
 | Questions to the AI lawyer | The phone while typing; in transit through the AI lawyer service to Groq | Same as messages. Groq is a third party with its own retention rules. |
-| Secret phrase (with the user ID) | Shown once on the first-run screen and kept by the user. The server stores only a bcrypt hash. | Anyone with the ID and the phrase can sign in on another device and read the conversations. |
+| Secret phrase (with the recovery ID) | Shown once on the first-run screen and kept by the user. The recovery ID is `users.public_id`. The server stores only a bcrypt hash of the phrase. | Anyone with the recovery ID and the phrase can sign in on another device and read the conversations. |
 | Calculator code | The user's memory. The phone stores only a hash. | Opens the platform on this phone |
 | Trusted contact | Only on the phone, encrypted | Exposes the person the user relies on, who may be put at risk too |
 | Location | Only on the phone, briefly, when the user asks for nearby help points | Reveals where the user is or which shelter they visit |
@@ -120,7 +120,7 @@ storage) are verification tasks.
 | **S2.** Someone gives themselves the specialist role or an assignment | Only the service role and the admin change roles and assignments. The admin changes and deletes rows in `specialists`, except `user_id`, and creates specialists only through a server function. Only the service role writes `admins`. Policies never trust auth metadata that users can edit. The specialist web has no self sign-up. The full access matrix is in `docs/security/roles.md`. | AAP-40 | AAP-60: an anonymous user who edits their own metadata or writes to the role or assignment table is rejected |
 | **S3.** A specialist tries to identify a user | The specialist sees only the internal user ID and the conversation, not the ID used for recovery, so they cannot lock the user out of recovery (X1). The platform stores no name, phone, email, location or trusted contact. Residual: users may write identifying details themselves. | AAP-41, AAP-70 | AAP-60: review the schema and the specialist screens. No personal fields exist. |
 | **S4.** A specialist copies a conversation or replies in the wrong one | The specialist web has no export or bulk download. Each conversation opens on its own, with the internal user ID shown, not the ID used for recovery. Residual: anyone who can read a conversation can copy it, and only organisational rules cover this. | AAP-43 | AAP-60: review the specialist web features |
-| **S5.** The admin creates a specialist account and reads new requests through it | Creating and changing specialists is written to `audit_events`. The admin does not read requests and messages directly. Residual: only organisational rules protect against this. | AAP-48 | AAP-60: creating a specialist appears in `audit_events` |
+| **S5.** The admin creates a specialist account and reads new requests through it | Creating and changing specialists is written to `audit_events`. The admin does not read requests and messages directly. Residual: only organisational rules protect against this. | AAP-48 | AAP-60: creating and changing a specialist both appear in `audit_events` |
 
 ### A3. External attacker on the API
 
@@ -190,6 +190,7 @@ not address the following risks.
    This includes whether the red button calls directly or opens the dialer
    with the number filled in. A direct call needs the CALL_PHONE permission,
    which is visible in app info.
-3. **Retention periods.** It is not yet agreed how long messages and inactive
-   accounts are kept, or how long Supabase backups keep deleted data. AAP-47
-   decides.
+3. **Retention periods.** Closed requests and all their messages are deleted
+   automatically 30 days after closing by a pg_cron schedule (FR12, AAP-47).
+   Still not agreed: how long inactive accounts are kept and how long Supabase
+   backups keep deleted data. AAP-47 decides.

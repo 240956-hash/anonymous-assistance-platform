@@ -64,10 +64,10 @@ Each cell lists the operations a role may perform and the rows they apply to.
 
 | Table | anon | user | specialist | admin | service_role |
 |---|---|---|---|---|---|
-| `users` | — | SELECT: own row (`id = auth.uid()`)<br>INSERT, UPDATE, DELETE: — | — | — | All |
+| `users` | — | SELECT: own row (`id = auth.uid()`)<br>INSERT, UPDATE, DELETE: — (only through the functions in Section 4) | — | — | All |
 | `specialists` | — | — | SELECT: own row (`user_id = auth.uid()`)<br>INSERT, UPDATE, DELETE: — | SELECT: all rows<br>UPDATE: all rows, every column except `user_id`<br>DELETE: all rows<br>INSERT: — (only through the create-specialist function) | All |
 | `admins` | — | — | — | — | All |
-| `requests` | — | SELECT: own requests<br>INSERT: own requests (`user_id = auth.uid()`), and the caller is a user<br>UPDATE: —<br>DELETE: own requests, only through the delete function | SELECT: assigned requests<br>UPDATE: assigned requests, `status` column only<br>INSERT, DELETE: — | — | All |
+| `requests` | — | SELECT: own requests<br>INSERT: own requests (`user_id = auth.uid()`), and the caller is a user<br>UPDATE: —<br>DELETE: own requests, only through the delete-request and delete-account functions | SELECT: assigned requests<br>UPDATE: assigned requests, `status` column only<br>INSERT, DELETE: — | — | All |
 | `messages` | — | SELECT: in own requests<br>INSERT: in own requests, with `author_id = auth.uid()`<br>UPDATE, DELETE: — | SELECT: in assigned requests<br>INSERT: in assigned requests, with `author_id = auth.uid()`<br>UPDATE, DELETE: — | — | All |
 | `audit_events` | — | — | — | SELECT: all rows<br>INSERT, UPDATE, DELETE: — | All |
 | `safe_points` | — | SELECT: all rows<br>INSERT, UPDATE, DELETE: — | SELECT: all rows<br>INSERT, UPDATE, DELETE: — | SELECT, INSERT, UPDATE, DELETE: all rows | All |
@@ -80,7 +80,8 @@ Each cell lists the operations a role may perform and the rows they apply to.
 
 - **`users`.** The client never writes `recovery_hash`; it changes only through
   the recovery function (Section 4). How the row and its first hash are created
-  at first sign-in is an open point (Section 6).
+  at first sign-in is an open point (Section 6). Only the delete-account
+  function deletes the row.
 - **`specialists`.** New specialists are added only through the
   create-specialist function. Admin cannot change `user_id`, the link to the
   auth account. Otherwise an admin could point a specialist row at their own
@@ -99,7 +100,8 @@ Each cell lists the operations a role may perform and the rows they apply to.
   category. Only organisational rules cover this.
 - **`messages`.** `author_id = auth.uid()` stops a client from writing in
   someone else's name. Messages are never edited or deleted one by one. They
-  are deleted together with their request (Section 4).
+  are deleted together with their request or with the user's account
+  (Section 4).
 - **`audit_events`.** Only triggers and server functions write this table.
   Entries contain no request or message text.
 - **`law_chunks`.** Only the AI lawyer service reads and writes this table,
@@ -131,7 +133,8 @@ the caller itself. A caller that fails the checks gets an error.
 |---|---|---|---|---|
 | Recover access | Postgres, `SECURITY DEFINER` | The app on a new device, from its anonymous session | The ID and phrase against `recovery_hash` (bcrypt). At most 5 attempts per ID per 15 minutes. The same error for an unknown ID and a wrong phrase (X1). | Gives the caller access to the account with that ID; AAP-41 defines how. The only way `recovery_hash` changes. |
 | Create specialist account | Edge Function, service_role | Admin, from the web workspace | The caller has a row in `admins` | Creates the auth account and the `specialists` row linked to it by `user_id`. The only way to add a specialist: there is no self sign-up. |
-| Delete own request | Postgres, `SECURITY DEFINER` | User, from the app | `requests.user_id = auth.uid()` | Deletes the request and all its messages. The only way for a client to delete requests and messages. |
+| Delete own request | Postgres, `SECURITY DEFINER` | User, from the app | `requests.user_id = auth.uid()` | Deletes the request and all its messages. |
+| Delete own account | Edge Function, service_role | User, from the app | The caller is a user. Only the caller's own account is deleted. | Deletes all the user's requests and messages, the `users` row and the auth account. |
 
 Server-side logic that clients do not call:
 
@@ -150,7 +153,8 @@ Fixtures:
 "deny" means: SELECT returns no rows, INSERT fails with an RLS error, UPDATE
 and DELETE affect 0 rows (there is no error, so check the row count), a server
 function returns an error, and Realtime delivers no event. Row 6 uses a status
-transition that AAP-43 allows. Rows 9 and 21 remove data, so run them last.
+transition that AAP-43 allows. Rows 9, 21 and 30 remove data, so run them last,
+in that order. For row 30, deny means that user A's account and data remain.
 
 | # | Operation | User A | User B | Specialist A | Specialist B | Admin |
 |---|---|---|---|---|---|---|
@@ -162,7 +166,7 @@ transition that AAP-43 allows. Rows 9 and 21 remove data, so run them last.
 | 6 | Change the status of request A | deny | deny | allow | deny | deny |
 | 7 | Change any other column of request A, including `specialist_id` | deny | deny | deny | deny | deny |
 | 8 | Delete request A directly (DELETE on `requests`) | deny | deny | deny | deny | deny |
-| 9 | Delete request A through the delete function | allow | deny | deny | deny | deny |
+| 9 | Delete request A through the delete-request function | allow | deny | deny | deny | deny |
 | 10 | Read the messages of request A | allow | deny | allow | deny | deny |
 | 11 | Send a message in request A with `author_id` = own ID | allow | deny | allow | deny | deny |
 | 12 | Send a message in request A with someone else's `author_id` | deny | deny | deny | deny | deny |
@@ -183,6 +187,7 @@ transition that AAP-43 allows. Rows 9 and 21 remove data, so run them last.
 | 27 | Read or write `law_chunks` | deny | deny | deny | deny | deny |
 | 28 | Read or change `settings` | deny | deny | deny | deny | allow |
 | 29 | Insert, change or delete rows in `admins` | deny | deny | deny | deny | deny |
+| 30 | Delete user A's account through the delete-account function | allow | deny | deny | deny | deny |
 
 Also check:
 
@@ -207,7 +212,7 @@ Threats from `docs/security/threat-model.md` that this matrix addresses:
 | **S1.** A specialist reads conversations not assigned to them | Specialists read and write only in assigned requests. Realtime follows the same rule. | 5, 6, 10, 11, 14 |
 | **S2.** Someone gives themselves the specialist role or an assignment | Roles come only from server tables, never from metadata. Only service_role writes `admins`. Specialists are created only by the server function, and `user_id` cannot be changed. The server sets the assignment. | 7, 17, 18, 20, 22, 29 |
 | **S3.** A specialist tries to identify a user | Specialists have no access to `users`. They see only assigned requests and their messages. | 1 |
-| **X3.** Reading or changing other users' data with the publishable key | Deny by default, own-row conditions, the author check on messages, no client events on Realtime channels, and no access for anon. | 1–15, check without a session |
+| **X3.** Reading or changing other users' data with the publishable key | Deny by default, own-row conditions, the author check on messages, no client events on Realtime channels, and no access for anon. | 1–15, 30, check without a session |
 
 Tasks that implement and check the matrix:
 
@@ -216,5 +221,6 @@ Tasks that implement and check the matrix:
 | AAP-40 | RLS policies and column limits for every table, including `admins` (Section 2) |
 | AAP-41 | Anonymous sign-in, the `users` table and the recovery function |
 | AAP-43 | Requests, messages, automatic assignment and Realtime (Sections 2 to 4) |
+| AAP-47 | The delete-account function |
 | AAP-48 | Admin access to `specialists`, `safe_points`, `guides`, `resources` and `settings`, and the create-specialist function |
 | AAP-60 | Checks the matrix with the test matrix (Section 5) |

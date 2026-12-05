@@ -129,3 +129,53 @@ Server-side logic that clients do not call:
   from the request category.
 - **Audit.** Triggers and server functions write `audit_events`, without
   request or message text.
+
+## 5. Test matrix for AAP-60
+
+Fixtures:
+
+- Request A: owned by user A, assigned to specialist A.
+- Request B: owned by user B, assigned to specialist B.
+
+"deny" means: SELECT returns no rows, INSERT fails with an RLS error, UPDATE
+and DELETE affect 0 rows (there is no error, so check the row count), a server
+function returns an error, and Realtime delivers no event. Row 6 uses a status
+transition that AAP-43 allows. Rows 9 and 21 remove data, so run them last.
+
+| # | Operation | User A | User B | Specialist A | Specialist B | Admin |
+|---|---|---|---|---|---|---|
+| 1 | Read user A's row in `users` | allow | deny | deny | deny | deny |
+| 2 | Change `recovery_hash` in user A's row directly | deny | deny | deny | deny | deny |
+| 3 | Create a request with `user_id` = own ID | allow | allow | deny | deny | deny |
+| 4 | Create a request with `user_id` = user A | allow | deny | deny | deny | deny |
+| 5 | Read request A | allow | deny | allow | deny | deny |
+| 6 | Change the status of request A | deny | deny | allow | deny | deny |
+| 7 | Change any other column of request A, including `specialist_id` | deny | deny | deny | deny | deny |
+| 8 | Delete request A directly (DELETE on `requests`) | deny | deny | deny | deny | deny |
+| 9 | Delete request A through the delete function | allow | deny | deny | deny | deny |
+| 10 | Read the messages of request A | allow | deny | allow | deny | deny |
+| 11 | Send a message in request A with `author_id` = own ID | allow | deny | allow | deny | deny |
+| 12 | Send a message in request A with someone else's `author_id` | deny | deny | deny | deny | deny |
+| 13 | Change or delete a message in request A | deny | deny | deny | deny | deny |
+| 14 | Receive Realtime events for new messages in request A | allow | deny | allow | deny | deny |
+| 15 | Send an event on the Realtime channel of request A | deny | deny | deny | deny | deny |
+| 16 | Read specialist A's row in `specialists` | deny | deny | allow | deny | allow |
+| 17 | Insert a row into `specialists` directly | deny | deny | deny | deny | deny |
+| 18 | Create a specialist account through the function | deny | deny | deny | deny | allow |
+| 19 | Change specialist A's row, except `user_id` | deny | deny | deny | deny | allow |
+| 20 | Change `user_id` in specialist A's row | deny | deny | deny | deny | deny |
+| 21 | Delete specialist A's row | deny | deny | deny | deny | allow |
+| 22 | Claim a role in own auth metadata (for example admin or specialist) and use a right that only that role has | deny | deny | deny | deny | deny |
+| 23 | Read `audit_events` | deny | deny | deny | deny | allow |
+| 24 | Insert, change or delete rows in `audit_events` | deny | deny | deny | deny | deny |
+| 25 | Read `safe_points`, `guides` and `resources` | allow | allow | allow | allow | allow |
+| 26 | Insert, change or delete rows in `safe_points`, `guides` or `resources` | deny | deny | deny | deny | allow |
+| 27 | Read or write `law_chunks` | deny | deny | deny | deny | deny |
+| 28 | Read or change `settings` | deny | deny | deny | deny | allow |
+
+Also check:
+
+- Without a session (publishable key only), every operation on every table is
+  denied.
+- When user A creates a request with a chosen `specialist_id` or `status`, the
+  insert is rejected or the stored values are the ones the server set.

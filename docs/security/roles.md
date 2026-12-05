@@ -78,13 +78,13 @@ Each cell lists the operations a role may perform and the rows they apply to.
 
 ### Notes by table
 
-- **`users`.** The client never writes `recovery_hash`; it changes only through
-  the recovery function (Section 4). How the row and its first hash are created
-  at first sign-in is an open point (Section 6). Only the delete-account
-  function deletes the row. `public_id` is the ID used for recovery: a random
-  value that is not equal to `auth.uid()`. Specialists have no access to
-  `users`, so they never see `public_id`. They see only the internal
-  `requests.user_id` and cannot lock a user out of recovery (X1).
+- **`users`.** The registration function creates the row with `public_id` and
+  the first `recovery_hash`. After that, only the recovery function changes the
+  hash, and only the delete-account function deletes the row (Section 4).
+  `public_id` is the ID used for recovery: a random value that is not equal to
+  `auth.uid()`. Specialists have no access to `users`, so they never see
+  `public_id`. They see only the internal `requests.user_id` and cannot lock a
+  user out of recovery (X1).
 - **`specialists`.** New specialists are added only through the
   create-specialist function. Admin cannot change `user_id`, the link to the
   auth account. Otherwise an admin could point a specialist row at their own
@@ -134,7 +134,8 @@ the caller itself. A caller that fails the checks gets an error.
 
 | Function | Runs as | Called by | Checks | Effect |
 |---|---|---|---|---|
-| Recover access | Postgres, `SECURITY DEFINER` | The app on a new device, from its anonymous session | `public_id` and the phrase against `recovery_hash` (bcrypt). At most 5 attempts per `public_id` per 15 minutes. The same error for an unknown ID and a wrong phrase (X1). | Gives the caller access to the account with that `public_id`; AAP-41 defines how. The only way `recovery_hash` changes. |
+| Register user | Postgres, `SECURITY DEFINER` | The app, once, right after anonymous sign-in | The caller signed in anonymously and has no `users` row yet. A repeated call is rejected. | Creates the `users` row with a random `public_id` and a bcrypt hash of the phrase. |
+| Recover access | Postgres, `SECURITY DEFINER` | The app on a new device, from its anonymous session | `public_id` and the phrase against `recovery_hash` (bcrypt). At most 5 attempts per `public_id` per 15 minutes. The same error for an unknown ID and a wrong phrase (X1). | Gives the caller access to the account with that `public_id`; AAP-41 defines how. After registration, the only way `recovery_hash` changes. |
 | Create specialist account | Edge Function, service_role | Admin, from the web workspace | The caller has a row in `admins` | Creates the auth account and the `specialists` row linked to it by `user_id`. The only way to add a specialist: there is no self sign-up. |
 | Delete own request | Postgres, `SECURITY DEFINER` | User, from the app | `requests.user_id = auth.uid()` | Deletes the request and all its messages. |
 | Delete own account | Edge Function, service_role | User, from the app | The caller is a user. Only the caller's own account is deleted. | Deletes all the user's requests and messages, the `users` row and the auth account. |
@@ -152,6 +153,7 @@ Fixtures:
 
 - Request A: owned by user A, assigned to specialist A.
 - Request B: owned by user B, assigned to specialist B.
+- Users A and B have registered through the registration function.
 
 "deny" means: SELECT returns no rows, INSERT fails with an RLS error, UPDATE
 and DELETE affect 0 rows (there is no error, so check the row count), a server
@@ -191,6 +193,7 @@ in that order. For row 30, deny means that user A's account and data remain.
 | 28 | Read or change `settings` | deny | deny | deny | deny | allow |
 | 29 | Insert, change or delete rows in `admins` | deny | deny | deny | deny | deny |
 | 30 | Delete user A's account through the delete-account function | allow | deny | deny | deny | deny |
+| 31 | Call the registration function (users A and B are already registered) | deny | deny | deny | deny | deny |
 
 Also check:
 
@@ -199,14 +202,7 @@ Also check:
 - When user A creates a request with a chosen `specialist_id` or `status`, the
   insert is rejected or the stored values are the ones the server set.
 
-## 6. Open points
-
-1. **First `recovery_hash`.** The recovery function is the only way to change
-   `recovery_hash`. How the `users` row and its first hash are created at first
-   sign-in, by a trigger or by a server function, is not decided here. AAP-41
-   defines it. The client never writes the hash directly.
-
-## 7. Traceability
+## 6. Traceability
 
 Threats from `docs/security/threat-model.md` that this matrix addresses:
 
@@ -215,14 +211,14 @@ Threats from `docs/security/threat-model.md` that this matrix addresses:
 | **S1.** A specialist reads conversations not assigned to them | Specialists read and write only in assigned requests. Realtime follows the same rule. | 5, 6, 10, 11, 14 |
 | **S2.** Someone gives themselves the specialist role or an assignment | Roles come only from server tables, never from metadata. Only service_role writes `admins`. Specialists are created only by the server function, and `user_id` cannot be changed. The server sets the assignment. | 7, 17, 18, 20, 22, 29 |
 | **S3.** A specialist tries to identify a user | Specialists have no access to `users`, so they never see `public_id`. They see only assigned requests and their messages. | 1 |
-| **X3.** Reading or changing other users' data with the publishable key | Deny by default, own-row conditions, the author check on messages, no client events on Realtime channels, and no access for anon. | 1–15, 30, check without a session |
+| **X3.** Reading or changing other users' data with the publishable key | Deny by default, own-row conditions, the author check on messages, no client events on Realtime channels, and no access for anon. | 1–15, 30, 31, check without a session |
 
 Tasks that implement and check the matrix:
 
 | Task | Part of the matrix |
 |---|---|
 | AAP-40 | RLS policies and column limits for every table, including `admins` (Section 2) |
-| AAP-41 | Anonymous sign-in, the `users` table and the recovery function |
+| AAP-41 | Anonymous sign-in, the `users` table, and the registration and recovery functions |
 | AAP-43 | Requests, messages, automatic assignment and Realtime (Sections 2 to 4) |
 | AAP-47 | The delete-account function |
 | AAP-48 | Admin access to `specialists`, `safe_points`, `guides`, `resources` and `settings`, and the create-specialist function |

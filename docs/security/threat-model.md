@@ -26,7 +26,8 @@ convenience, hiding the fact of use wins.
   Realtime for chat and pgvector for law texts.
 - **AI lawyer**: FastAPI service on Render. It retrieves articles of Kazakhstan
   law from pgvector and gets an answer from an LLM through Groq.
-- **Specialist web**: React app on Vercel, used by psychologists and lawyers.
+- **Specialist web**: React app on Vercel, used by psychologists, lawyers and
+  the admin.
 
 ### Primary adversary
 
@@ -68,9 +69,11 @@ phone but has no access to the servers.
 history and Downloads, the clipboard and keyboard suggestions. Can open the app
 and type into it, and can force the user to open it.
 
-**A2. Curious or mistaken specialist.** Has a legitimate specialist account. May
-try to read conversations not assigned to them, try to identify a user, copy a
-conversation, or make mistakes such as replying in the wrong conversation.
+**A2. Curious or mistaken specialist or admin.** A specialist has a legitimate
+account and may try to read conversations not assigned to them, try to
+identify a user, copy a conversation, or make mistakes such as replying in the
+wrong conversation. The admin manages specialist accounts but has no access to
+requests and messages, and may misuse account management to read them.
 
 **A3. External attacker on the API.** Has the public app and the publishable
 Supabase key, like any user. May guess IDs and phrases, call the database API,
@@ -86,10 +89,10 @@ service, not directly from the phone.
 
 ## 4. Threats and controls
 
-Threat IDs: P for the phone (A1), S for specialists (A2), X for the API (A3),
-I for infrastructure (A4). "Residual" names what a control does not cover.
-AAP-60 (access and logs) and AAP-56 (offline mode and contact storage) are
-verification tasks.
+Threat IDs: P for the phone (A1), S for specialists and the admin (A2), X for
+the API (A3), I for infrastructure (A4). "Residual" names what a control does
+not cover. AAP-60 (access and logs) and AAP-56 (offline mode and contact
+storage) are verification tasks.
 
 ### A1. Abuser with access to the phone
 
@@ -109,7 +112,7 @@ verification tasks.
 | **P12.** The location permission or location history shows visits to help points | Location is requested only when the user taps the yellow button, and "only this time" is enough. Without the permission, the list is shown without distances. No external maps app is opened: calls are made straight from the help-point card, and the map is shown inside the app. | AAP-70 | App info shows no location permission before first use. The list works with the permission denied. No action in the help-point list, card or map opens an external maps app. |
 | **P13.** The abuser cuts the internet | SOS calls and SMS work without internet. The help-point list is stored on the phone. The instructions for five situations are bundled in the app. | AAP-69, AAP-70, AAP-71, AAP-55 | AAP-56: in airplane mode, the instructions, SOS and help points work |
 
-### A2. Curious or mistaken specialist
+### A2. Curious or mistaken specialist or admin
 
 | Threat | Control | Task | Verification |
 |---|---|---|---|
@@ -117,6 +120,7 @@ verification tasks.
 | **S2.** Someone gives themselves the specialist role or an assignment | Only the service role and the admin change roles and assignments. The admin changes and deletes rows in `specialists`, except `user_id`, and creates specialists only through a server function. Only the service role writes `admins`. Policies never trust auth metadata that users can edit. The specialist web has no self sign-up. The full access matrix is in `docs/security/roles.md`. | AAP-40 | AAP-60: an anonymous user who edits their own metadata or writes to the role or assignment table is rejected |
 | **S3.** A specialist tries to identify a user | The specialist sees only the internal user ID and the conversation, not the ID used for recovery, so they cannot lock the user out of recovery (X1). The platform stores no name, phone, email, location or trusted contact. Residual: users may write identifying details themselves. | AAP-41, AAP-70 | AAP-60: review the schema and the specialist screens. No personal fields exist. |
 | **S4.** A specialist copies a conversation or replies in the wrong one | The specialist web has no export or bulk download. Each conversation opens on its own, with the internal user ID shown, not the ID used for recovery. Residual: anyone who can read a conversation can copy it, and only organisational rules cover this. | AAP-43 | AAP-60: review the specialist web features |
+| **S5.** The admin creates a specialist account and reads new requests through it | Creating and changing specialists is written to `audit_events`. The admin does not read requests and messages directly. Residual: only organisational rules protect against this. | AAP-48 | AAP-60: creating a specialist appears in `audit_events` |
 
 ### A3. External attacker on the API
 

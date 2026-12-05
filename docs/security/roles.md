@@ -179,3 +179,34 @@ Also check:
   denied.
 - When user A creates a request with a chosen `specialist_id` or `status`, the
   insert is rejected or the stored values are the ones the server set.
+
+## 6. Open points
+
+1. **Admin list.** None of the ten tables holds the admin role. The schema
+   needs a server-side admin list, for example an `admins` table, that only
+   service_role writes. AAP-40 decides where it lives.
+2. **First `recovery_hash`.** The recovery function is the only way to change
+   `recovery_hash`. How the `users` row and its first hash are created at first
+   sign-in, by a trigger or by a server function, is not decided here. AAP-41
+   defines it. The client never writes the hash directly.
+
+## 7. Traceability
+
+Threats from `docs/security/threat-model.md` that this matrix addresses:
+
+| Threat | How the matrix addresses it | Test rows |
+|---|---|---|
+| **S1.** A specialist reads conversations not assigned to them | Specialists read and write only in assigned requests. Realtime follows the same rule. | 5, 6, 10, 11, 14 |
+| **S2.** Someone gives themselves the specialist role or an assignment | Roles come only from server tables, never from metadata. Specialists are created only by the server function, and `user_id` cannot be changed. The server sets the assignment. | 7, 17, 18, 20, 22 |
+| **S3.** A specialist tries to identify a user | Specialists have no access to `users`. They see only assigned requests and their messages. | 1 |
+| **X3.** Reading or changing other users' data with the publishable key | Deny by default, own-row conditions, the author check on messages, no client events on Realtime channels, and no access for anon. | 1–15, check without a session |
+
+Tasks that implement and check the matrix:
+
+| Task | Part of the matrix |
+|---|---|
+| AAP-40 | RLS policies and column limits for every table (Section 2), and the admin list (Section 6) |
+| AAP-41 | Anonymous sign-in, the `users` table and the recovery function |
+| AAP-43 | Requests, messages, automatic assignment and Realtime (Sections 2 to 4) |
+| AAP-48 | Admin access to `specialists`, `safe_points`, `guides`, `resources` and `settings`, and the create-specialist function |
+| AAP-60 | Checks the matrix with the test matrix (Section 5) |

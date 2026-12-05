@@ -224,6 +224,6 @@ Tasks that implement and check the matrix:
 | AAP-40 | RLS policies and column limits for every table, including `admins` (Section 2) |
 | AAP-41 | Anonymous sign-in, the `users` table, and the registration and recovery functions |
 | AAP-43 | Requests, messages, automatic assignment and Realtime (Sections 2 to 4) |
-| AAP-47 | The delete-account function |
+| AAP-47 | The delete-request and delete-account functions |
 | AAP-48 | Admin access to `specialists`, `safe_points`, `guides`, `resources` and `settings`, the create-specialist function, and audit entries for creating and changing specialists (S5) |
 | AAP-60 | Checks the matrix with the test matrix (Section 5) |

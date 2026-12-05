@@ -96,3 +96,36 @@ Each cell lists the operations a role may perform and the rows they apply to.
   Entries contain no request or message text.
 - **`law_chunks`.** Only the AI lawyer service reads and writes this table,
   with service_role.
+
+## 3. Realtime
+
+- Events about new rows in `messages` for request R reach only two people:
+  the user who owns R and the specialist assigned to R.
+- Nobody else receives them: not anon, not other users or specialists, and
+  not admin.
+- The rule matches SELECT on `messages`: a client receives an event only for a
+  row it may read. The private channels from X3 apply the same condition when
+  a client joins.
+- Clients do not send events on these channels. A new message is written with
+  INSERT on `messages`, which checks the policies in Section 2, and the event
+  comes from that change. Otherwise a client could put a message with a false
+  author into the channel.
+
+## 4. Server functions
+
+These functions run on the server with service_role. Because service_role
+bypasses RLS, each function checks the caller itself. A caller that fails the
+checks gets an error.
+
+| Function | Called by | Checks | Effect |
+|---|---|---|---|
+| Recover access | The app on a new device, from its anonymous session | The ID and phrase against `recovery_hash` (bcrypt). At most 5 attempts per ID per 15 minutes. The same error for an unknown ID and a wrong phrase (X1). | Gives the caller access to the account with that ID; AAP-41 defines how. The only way `recovery_hash` changes. |
+| Create specialist account | Admin, from the web workspace | The caller is in the admin list | Creates the auth account and the `specialists` row linked to it by `user_id`. The only way to add a specialist: there is no self sign-up. |
+| Delete own request | User, from the app | `requests.user_id = auth.uid()` | Deletes the request and all its messages. The only way for a client to delete requests and messages. |
+
+Server-side logic that clients do not call:
+
+- **Assignment.** When a request is created, the server sets `specialist_id`
+  from the request category.
+- **Audit.** Triggers and server functions write `audit_events`, without
+  request or message text.

@@ -145,3 +145,48 @@ verification tasks.
 - Never call 102 or 112 in tests. Use a debug build that sends SOS to a team
   test number.
 - Use fictional data only, including in screenshots and logs.
+
+## 5. Out of scope
+
+The controls above make it less likely that the abuser discovers the app or
+reads what the user wrote. They do not guarantee it, and neither the app nor
+its documentation may promise complete anonymity or safety. This model does
+not address the following risks.
+
+- **Spyware on the phone.** Stalkerware, remote access tools, malicious
+  keyboards or accessibility services, and rooted phones can read the screen
+  and keystrokes and bypass FLAG_SECURE. The app cannot reliably detect them.
+- **Network metadata.** Supabase, Render, Vercel and the network operator see
+  IP addresses, timing and the domains contacted. A home router controlled by
+  the abuser can show that the phone connected to Supabase or Render.
+- **Call and SMS traces in system apps.** SOS calls stay in the call log and
+  with the mobile operator. SMS to the trusted contact stay in the messaging
+  app and on the contact's phone. The app cannot delete them. The offline
+  instructions explain where they remain.
+- **Coercion and observation.** If the abuser forces the user to open the app
+  and enter the code, or to reveal the phrase, everything in the account is
+  exposed. The same is true if the abuser watches the user type the code or
+  photographs the screen. Quick exit and data deletion reduce what can be
+  found, but no technical control prevents this.
+- **Accounts shared with the abuser.** If the abuser can access the user's
+  Google account, synced browser history and Maps location history may show
+  the download page or visits to help points.
+
+## 6. Open questions
+
+1. **Groq data retention.** AAP-46 checks whether Groq keeps question text,
+   for how long and whether it uses the text for training. Until this is
+   confirmed, assume that questions may be retained and keep the warning
+   described in I3.
+2. **SOS levels.** The logic of the three SOS levels is still waiting for the
+   supervisor's approval. P7, P13 and I5 will be revised once it is approved.
+   This includes whether the red button calls directly or opens the dialer
+   with the number filled in. A direct call needs the CALL_PHONE permission,
+   which is visible in app info.
+3. **Map for help points.** If help points are shown on an online map, the map
+   provider sees which area is viewed, and that area is close to the user's
+   location. The options are a list only, an offline map, or accepting and
+   documenting the leak. AAP-70 decides.
+4. **Retention periods.** It is not yet agreed how long messages and inactive
+   accounts are kept, or how long Supabase backups keep deleted data. AAP-47
+   decides.

@@ -7,9 +7,9 @@ contributor or backdate commits.
 ## One task
 
 1. Take the task in YouTrack and move it to In Progress.
-2. Branch from the current `main`: `AAP-43-calculator-login`.
+2. Branch from the current `main`: `AAP-66-calculator-login`.
 3. Make small commits, one finished change each:
-   `feat(AAP-43): add calculator screen`.
+   `feat(AAP-66): add calculator screen`.
    Types: `feat`, `fix`, `test`, `docs`, `chore`, `refactor`, `ci`.
 4. Push the branch and open a pull request with the task ID and how the change
    was checked.

@@ -1,18 +1,27 @@
 # Contribution process
 
-Each team member commits and pushes their reviewed changes using their own
-GitHub account and their own verified Git email. Do not change author details
-to impersonate another contributor or backdate commits.
+Each team member commits and pushes with their own GitHub account and their own
+verified Git email. Do not change author details to impersonate another
+contributor or backdate commits.
 
-Branch from the current default branch. Include the actual YouTrack task ID in
-the branch and pull request where confirmed. Use focused commits, explain
-changed behaviour, and ask another team member to review before merging.
+## One task
 
-Run `python manage.py check`, `python manage.py makemigrations --check --dry-run`
-and `python manage.py test`. Record any unrun checks accurately. Commit source
-migrations, not a local SQLite database. Never commit `.env` or real requests.
+1. Take the task in YouTrack and move it to In Progress.
+2. Branch from the current `main`: `AAP-43-calculator-login`.
+3. Make small commits, one finished change each:
+   `feat(AAP-43): add calculator screen`.
+   Types: `feat`, `fix`, `test`, `docs`, `chore`, `refactor`, `ci`.
+4. Push the branch and open a pull request with the task ID and how the change
+   was checked.
+5. Another team member reviews and approves.
+6. Squash merge, delete the branch, move the task to Done.
 
-Before stage submission, verify repository and YouTrack access for the
-supervisor and committee. Once reviewed and approved, tag the selected commit
-`prob-period-1`, as required by the submission instructions. Do not create the
-submission tag on an unreviewed skeleton merely to satisfy a commit count.
+A branch contains commits of one person only.
+
+## Rules
+
+- `main` accepts changes only through a reviewed pull request.
+- Keys and passwords live in `.env` files and GitHub Secrets. Never commit
+  `.env`, real requests or personal data.
+- Run the checks of the folder you changed before opening a pull request and
+  state any check that was not run.

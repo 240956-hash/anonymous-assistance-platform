@@ -1,71 +1,51 @@
 # Anonymous Assistance Platform
 
-Initial diploma project skeleton for a proposed platform providing legal and
-psychotherapeutic support to people affected by domestic violence.
+Diploma project, Astana IT University: *Development of a Platform for Legal and
+Psychotherapeutic Assistance for Victims of Domestic Violence, with an Enhanced
+Level of Anonymity*.
 
-This branch is an engineering prototype. It is not an operational support
-service. Use fictional text only. There is no request storage endpoint,
-specialist authentication flow, reply inbox, deletion job or emergency service.
+An Android app disguised as a calculator. A secret code opens the platform;
+users sign in anonymously with a random ID and a secret phrase, without a phone
+number or email. The app offers SOS with three urgency levels, a map of crisis
+centres and shelters in Astana, offline guides for five situations, an AI lawyer
+answering with articles of Kazakhstan law, a chat with a psychologist or a
+lawyer, and a quick exit button on every screen.
 
-## Local setup
+This is an academic prototype, not an operational support service. Specialists
+are test accounts. Use fictional data only.
 
-Python 3.12 is recommended. Run in PowerShell from the repository root:
+## Structure
 
-```powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-$env:DJANGO_DEBUG = "1"
-python manage.py migrate
-python manage.py runserver
-```
+| Folder | Contents | Owner |
+|---|---|---|
+| `mobile/` | Android app, React Native (Expo) | Kuan Akerke |
+| `admin-web/` | Specialist web workspace, React (Vercel) | Kuan Akerke |
+| `supabase/` | Schema, RLS policies, migrations | Omar Aktoty |
+| `ai-service/` | AI lawyer, FastAPI + RAG (Render) | Omar Aktoty |
+| `docs/` | Architecture, threat model, testing | Sadykov Danial |
 
-Open http://127.0.0.1:8000/ after the frontend commits are applied.
-The health endpoint is http://127.0.0.1:8000/api/health/.
-`.env.example` documents variables; it is not loaded automatically.
-Without a configured secret in debug mode, a temporary development secret is
-generated at startup; sessions will not persist across restarts.
+Each folder has its own README with setup steps and an `.env.example`.
 
-For PostgreSQL, install `requirements-postgres.txt`, set `DB_ENGINE=postgresql`
-and the `DB_*` variables, then run migrations. SQLite is only the local default;
-PostgreSQL remains the proposed project database.
+## Stack
 
-## Checks
+- Supabase: PostgreSQL, Row Level Security, anonymous sign-in, Realtime, pgvector
+- Mobile: React Native with Expo, APK built with EAS and published in GitHub Releases
+- AI lawyer: FastAPI, retrieval over laws from adilet.zan.kz, LLM via Groq
+- Specialist web: React on Vercel
 
-```powershell
-python manage.py check
-python manage.py makemigrations --check --dry-run
-python manage.py test
-```
+## Keys
 
-## Structure and ownership
+The Supabase publishable key goes to `mobile/.env` and `admin-web/.env`.
+The Supabase secret key and the LLM key go only to `ai-service/.env` and
+GitHub Secrets, never into the app. `.env` files are not committed.
 
-- `config/`: Django configuration and URL routing — Aktoty.
-- `core/`: data model, validation and API prototype — Aktoty.
-- `templates/`, `static/`, `web/`: English interface prototype — Akerke.
-- `tests/`, `.github/`, `docs/security/`: checks and security planning — Danial.
+## History
 
-## Current behaviour
+The first prototype was built on Django. It is preserved in the tag
+`django-prototype`; the stack change was agreed with the supervisor.
 
-Valid request-shaped JSON is checked but receives HTTP 501 with `saved: false`.
-No request record or access code is created. Invalid input receives HTTP 400.
-The specialist page is a layout placeholder and contains no case data.
-Health checks report process availability, not database readiness.
+## Links
 
-## Documentation
-
-See `docs/architecture.md`, `docs/api.md`, `docs/frontend.md`,
-`docs/security/threat-model.md` and `docs/testing.md` as their commits are added.
-No survey responses, personal histories or participant details belong in this
-repository. The survey's illustrative results are not empirical evidence.
-
-Repository: https://github.com/240956-hash/anonymous-assistance-platform
-YouTrack: https://240956.youtrack.cloud/projects/AAP
-
-## Official technical references
-
-- https://docs.djangoproject.com/en/5.2/intro/tutorial01/
-- https://docs.djangoproject.com/en/5.2/topics/security/
-
-Resolve the latest available Django 5.2 patch when installing. Record the
-installed versions for reproducible evaluation of a particular project tag.
+- Tasks: https://240956.youtrack.cloud/projects/AAP
+- Process: `CONTRIBUTING.md`
+- Security: `SECURITY.md`, `docs/security/threat-model.md`

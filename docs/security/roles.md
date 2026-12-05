@@ -53,9 +53,9 @@ Status: design target. None of this is implemented yet.
   specialist.
 - **in own requests**, **in assigned requests**: a message whose `request_id`
   points to an own or an assigned request.
-- Column names (`id`, `user_id`, `specialist_id`, `request_id`, `author_id`,
-  `status`, `recovery_hash`) are the ones this matrix assumes. If the schema
-  uses other names, the conditions stay the same.
+- Column names (`id`, `public_id`, `user_id`, `specialist_id`, `request_id`,
+  `author_id`, `status`, `recovery_hash`) are the ones this matrix assumes. If
+  the schema uses other names, the conditions stay the same.
 
 ## 2. Table access
 
@@ -81,7 +81,10 @@ Each cell lists the operations a role may perform and the rows they apply to.
 - **`users`.** The client never writes `recovery_hash`; it changes only through
   the recovery function (Section 4). How the row and its first hash are created
   at first sign-in is an open point (Section 6). Only the delete-account
-  function deletes the row.
+  function deletes the row. `public_id` is the ID used for recovery: a random
+  value that is not equal to `auth.uid()`. Specialists have no access to
+  `users`, so they never see `public_id`. They see only the internal
+  `requests.user_id` and cannot lock a user out of recovery (X1).
 - **`specialists`.** New specialists are added only through the
   create-specialist function. Admin cannot change `user_id`, the link to the
   auth account. Otherwise an admin could point a specialist row at their own
@@ -131,7 +134,7 @@ the caller itself. A caller that fails the checks gets an error.
 
 | Function | Runs as | Called by | Checks | Effect |
 |---|---|---|---|---|
-| Recover access | Postgres, `SECURITY DEFINER` | The app on a new device, from its anonymous session | The ID and phrase against `recovery_hash` (bcrypt). At most 5 attempts per ID per 15 minutes. The same error for an unknown ID and a wrong phrase (X1). | Gives the caller access to the account with that ID; AAP-41 defines how. The only way `recovery_hash` changes. |
+| Recover access | Postgres, `SECURITY DEFINER` | The app on a new device, from its anonymous session | `public_id` and the phrase against `recovery_hash` (bcrypt). At most 5 attempts per `public_id` per 15 minutes. The same error for an unknown ID and a wrong phrase (X1). | Gives the caller access to the account with that `public_id`; AAP-41 defines how. The only way `recovery_hash` changes. |
 | Create specialist account | Edge Function, service_role | Admin, from the web workspace | The caller has a row in `admins` | Creates the auth account and the `specialists` row linked to it by `user_id`. The only way to add a specialist: there is no self sign-up. |
 | Delete own request | Postgres, `SECURITY DEFINER` | User, from the app | `requests.user_id = auth.uid()` | Deletes the request and all its messages. |
 | Delete own account | Edge Function, service_role | User, from the app | The caller is a user. Only the caller's own account is deleted. | Deletes all the user's requests and messages, the `users` row and the auth account. |
@@ -211,7 +214,7 @@ Threats from `docs/security/threat-model.md` that this matrix addresses:
 |---|---|---|
 | **S1.** A specialist reads conversations not assigned to them | Specialists read and write only in assigned requests. Realtime follows the same rule. | 5, 6, 10, 11, 14 |
 | **S2.** Someone gives themselves the specialist role or an assignment | Roles come only from server tables, never from metadata. Only service_role writes `admins`. Specialists are created only by the server function, and `user_id` cannot be changed. The server sets the assignment. | 7, 17, 18, 20, 22, 29 |
-| **S3.** A specialist tries to identify a user | Specialists have no access to `users`. They see only assigned requests and their messages. | 1 |
+| **S3.** A specialist tries to identify a user | Specialists have no access to `users`, so they never see `public_id`. They see only assigned requests and their messages. | 1 |
 | **X3.** Reading or changing other users' data with the publishable key | Deny by default, own-row conditions, the author check on messages, no client events on Realtime channels, and no access for anon. | 1–15, 30, check without a session |
 
 Tasks that implement and check the matrix:

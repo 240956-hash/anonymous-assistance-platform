@@ -10,8 +10,9 @@ belongs here; the secret key must never be added to the app.
 
 ## Run
 
-Requirements: Node.js 22.13+, 24.3+ or 26+ (Expo SDK 58 does not support
-Node 25), npm, and an Android emulator or an Android phone with Expo Go.
+Requirements: Node.js 24 LTS, pinned in `.nvmrc` (Expo SDK 58 does not
+support Node 25), npm, and an Android emulator or an Android phone with
+Expo Go.
 
 ```sh
 cd mobile

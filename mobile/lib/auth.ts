@@ -1,0 +1,72 @@
+import { generatePhrase, normalizePhrase } from './phrase';
+import { supabase } from './supabase';
+
+// Anonymous sign-in, registration and recovery (AAP-41).
+// Server side: supabase/migrations/*_anonymous_registration.sql.
+// Errors never carry the phrase: messages here are fixed strings.
+
+export type RecoveryResult = 'ok' | 'invalid' | 'locked';
+
+export type NewAccount = {
+  publicId: string;
+  phrase: string;
+};
+
+// The ID is stored as 12 characters and shown as XXXX-XXXX-XXXX.
+export function formatPublicId(id: string): string {
+  return id.match(/.{1,4}/g)?.join('-') ?? id;
+}
+
+// Makes sure the app has a working anonymous session. A stored session can
+// belong to an auth user that no longer exists, for example after the
+// account was recovered on another device. Then the app starts a new one.
+export async function ensureSession(): Promise<void> {
+  const { data } = await supabase.auth.getSession();
+  if (data.session) {
+    const { error } = await supabase.auth.getUser();
+    if (!error) {
+      return;
+    }
+    await supabase.auth.signOut({ scope: 'local' });
+  }
+  const { error } = await supabase.auth.signInAnonymously();
+  if (error) {
+    throw new Error('Anonymous sign-in failed');
+  }
+}
+
+// Returns the account of the current session, or null before registration.
+export async function getAccount(): Promise<{ publicId: string } | null> {
+  const { data, error } = await supabase.from('users').select('public_id').maybeSingle();
+  if (error) {
+    throw new Error('Account check failed');
+  }
+  return data ? { publicId: formatPublicId(data.public_id) } : null;
+}
+
+// First run. Returns the ID and the phrase for the one-time screen (AAP-68).
+// The caller shows them once and must not store, copy or log the phrase.
+export async function registerAccount(): Promise<NewAccount> {
+  await ensureSession();
+  const phrase = generatePhrase();
+  const { data, error } = await supabase.rpc('register_user', { phrase });
+  if (error || typeof data !== 'string') {
+    throw new Error('Registration failed');
+  }
+  return { publicId: formatPublicId(data), phrase };
+}
+
+// On a new device, before registration. 'invalid' means an unknown ID or a
+// wrong phrase; 'locked' means 5 failed attempts for this ID in 15 minutes.
+// On 'ok' the current session owns the account; no new sign-in is needed.
+export async function recoverAccount(publicId: string, phrase: string): Promise<RecoveryResult> {
+  await ensureSession();
+  const { data, error } = await supabase.rpc('recover_access', {
+    public_id: publicId,
+    phrase: normalizePhrase(phrase),
+  });
+  if (error || (data !== 'ok' && data !== 'invalid' && data !== 'locked')) {
+    throw new Error('Recovery failed');
+  }
+  return data;
+}

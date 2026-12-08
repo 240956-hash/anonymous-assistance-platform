@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CodeSetup } from '../components/code-setup';
@@ -43,6 +43,19 @@ const LABELS: Partial<Record<Key, string>> = {
   '=': 'Равно',
 };
 
+const COLORS = {
+  background: '#F8F9FF',
+  text: '#191C20',
+  digit: '#E6E8EE',
+  operator: '#D3E3FD',
+  operatorText: '#041E49',
+  clear: '#FFD8E4',
+  clearText: '#31111D',
+  equals: '#0B57D0',
+  equalsText: '#FFFFFF',
+  ripple: 'rgba(0, 0, 0, 0.12)',
+};
+
 const PADDING = 16;
 const GAP = 12;
 
@@ -51,8 +64,9 @@ type Stage = 'loading' | 'setup' | 'calculator';
 export default function CalculatorScreen() {
   const [stage, setStage] = useState<Stage>('loading');
   const [calc, setCalc] = useState(EMPTY);
-  const { width } = useWindowDimensions();
-  const keySize = (width - 2 * PADDING - 3 * GAP) / 4;
+  const { width, height } = useWindowDimensions();
+  // Round keys as large as fit: four across, five rows in 60% of the height.
+  const keySize = Math.min((width - 2 * PADDING - 3 * GAP) / 4, (height * 0.6 - 4 * GAP) / 5);
   const text = show(calc);
 
   useEffect(() => {
@@ -99,20 +113,15 @@ export default function CalculatorScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={LABELS[key] ?? key}
                 onPress={() => onKey(key)}
+                android_ripple={{ color: COLORS.ripple }}
                 style={({ pressed }) => [
                   styles.key,
                   keyStyle(key),
-                  { width: keySize, height: keySize },
-                  pressed && styles.pressed,
+                  { width: keySize, height: keySize, borderRadius: keySize / 2 },
+                  pressed && Platform.OS === 'ios' && styles.pressed,
                 ]}
               >
-                <Text
-                  style={[
-                    styles.keyText,
-                    key === 'AC' && styles.clearText,
-                    key === '=' && styles.equalsText,
-                  ]}
-                >
+                <Text style={[styles.keyText, keyTextStyle(key)]}>
                   {TEXTS[key] ?? key}
                 </Text>
               </Pressable>
@@ -156,16 +165,35 @@ function keyStyle(key: Key) {
   if (key === '=') {
     return styles.equals;
   }
-  if (key === 'AC' || key === '()' || key === '%' || isOperator(key)) {
+  if (key === 'AC') {
+    return styles.clear;
+  }
+  if (key === '()' || key === '%' || isOperator(key)) {
     return styles.operator;
   }
   return styles.digit;
 }
 
+function keyTextStyle(key: Key) {
+  if (key === '=') {
+    return styles.equalsText;
+  }
+  if (key === 'AC') {
+    return [styles.clearText, styles.smallText];
+  }
+  if (key === '()') {
+    return [styles.operatorText, styles.smallText];
+  }
+  if (key === '%' || isOperator(key)) {
+    return styles.operatorText;
+  }
+  return null;
+}
+
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: COLORS.background,
   },
   display: {
     flex: 1,
@@ -174,13 +202,13 @@ const styles = StyleSheet.create({
     paddingBottom: 16,
   },
   displayText: {
-    color: '#111827',
+    color: COLORS.text,
     fontWeight: '300',
     textAlign: 'right',
   },
   keypad: {
+    alignSelf: 'center',
     gap: GAP,
-    paddingHorizontal: PADDING,
     paddingBottom: PADDING,
   },
   row: {
@@ -190,28 +218,37 @@ const styles = StyleSheet.create({
   key: {
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 20,
+    overflow: 'hidden',
   },
   digit: {
-    backgroundColor: '#f3f4f6',
+    backgroundColor: COLORS.digit,
   },
   operator: {
-    backgroundColor: '#e5e7eb',
+    backgroundColor: COLORS.operator,
+  },
+  clear: {
+    backgroundColor: COLORS.clear,
   },
   equals: {
-    backgroundColor: '#1f2937',
+    backgroundColor: COLORS.equals,
   },
   pressed: {
     opacity: 0.6,
   },
   keyText: {
-    fontSize: 28,
-    color: '#111827',
+    fontSize: 30,
+    color: COLORS.text,
+  },
+  smallText: {
+    fontSize: 24,
+  },
+  operatorText: {
+    color: COLORS.operatorText,
   },
   clearText: {
-    color: '#b91c1c',
+    color: COLORS.clearText,
   },
   equalsText: {
-    color: '#fff',
+    color: COLORS.equalsText,
   },
 });

@@ -1,6 +1,6 @@
-// Calculator logic, kept apart from the screen. The expression is a list of
-// tokens: numbers at even positions and operators at odd ones. A number keeps
-// the digits exactly as they were pressed, leading zeros included.
+// Calculator logic, kept apart from the screen. The expression is kept as
+// typed, with * and / for × and ÷. Numbers keep the digits exactly as they
+// were pressed, leading zeros included.
 
 export type Operator = '+' | '-' | '*' | '/';
 
@@ -17,17 +17,20 @@ export type Key =
   | '9'
   | '.'
   | Operator
-  | '='
-  | 'C';
+  | '()'
+  | '%'
+  | 'back'
+  | 'AC'
+  | '=';
 
 export type Calc = {
-  tokens: string[];
-  // tokens[0] holds the result of '=': the next digit starts a new expression.
+  expr: string;
+  // expr holds the result of '=': a digit starts a new expression.
   result: boolean;
   error: boolean;
 };
 
-export const EMPTY: Calc = { tokens: [], result: false, error: false };
+export const EMPTY: Calc = { expr: '', result: false, error: false };
 
 export const OPERATOR_SYMBOLS: Record<Operator, string> = {
   '+': '+',
@@ -36,8 +39,12 @@ export const OPERATOR_SYMBOLS: Record<Operator, string> = {
   '/': '÷',
 };
 
-// Keys that would make the display longer than this are ignored.
-const MAX_LENGTH = 40;
+// Keys that would make the expression longer than this are ignored.
+const MAX_LENGTH = 60;
+
+// A number with an exponent can only come from a result. It is kept whole:
+// digits cannot be added to it, and backspace removes all of it.
+const EXPONENT_AT_END = /\d+(?:\.\d*)?e[+-]?\d+$/;
 
 export function isOperator(key: string): key is Operator {
   return key === '+' || key === '-' || key === '*' || key === '/';
@@ -45,98 +52,184 @@ export function isOperator(key: string): key is Operator {
 
 export function press(calc: Calc, key: Key): Calc {
   const next = apply(calc, key);
-  return show(next).length > MAX_LENGTH ? calc : next;
+  return next.expr.length > MAX_LENGTH ? calc : next;
 }
 
 function apply(calc: Calc, key: Key): Calc {
-  if (key === 'C') {
+  if (key === 'AC') {
     return EMPTY;
   }
   if (key === '=') {
     return equals(calc);
   }
-  if (calc.error || calc.result) {
-    // A digit or the point starts over; an operator continues from the result.
-    if (!isOperator(key)) {
-      return apply(EMPTY, key);
-    }
-    return calc.error ? calc : { tokens: [...calc.tokens, key], result: false, error: false };
+  if (key === 'back') {
+    return calc.result || calc.error ? EMPTY : { ...calc, expr: backspace(calc.expr) };
   }
+  if (calc.result) {
+    // An operator or % continues from the result; any other key starts over.
+    const start = isOperator(key) || key === '%' ? calc.expr : '';
+    return { ...EMPTY, expr: edit(start, key) };
+  }
+  if (calc.error) {
+    return { ...EMPTY, expr: edit('', key) };
+  }
+  return { ...calc, expr: edit(calc.expr, key) };
+}
 
-  const tokens = [...calc.tokens];
-  const last = tokens.length - 1;
-  const typingNumber = tokens.length % 2 === 1;
+function edit(s: string, key: Exclude<Key, 'AC' | '=' | 'back'>): string {
+  const last = s.slice(-1);
+  // s ends with a number, a closing bracket or %.
+  const afterValue = /[\d.)%]$/.test(s);
 
+  if (key === '()') {
+    if (!afterValue) {
+      return `${s}(`;
+    }
+    return s + (count(s, '(') > count(s, ')') ? ')' : '*(');
+  }
+  if (key === '%') {
+    return afterValue ? `${s}%` : s;
+  }
   if (isOperator(key)) {
-    if (tokens.length === 0) {
-      // A minus first makes the first number negative.
-      return key === '-' ? { ...calc, tokens: ['-'] } : calc;
+    // A minus after × or ÷ makes the next number negative.
+    if (key === '-' && (last === '*' || last === '/')) {
+      return `${s}-`;
     }
-    if (last === 0 && tokens[0] === '-') {
-      return calc;
+    // A new operator replaces the previous one. At the start or after an
+    // opening bracket only a minus is allowed.
+    const body = s.replace(/[-+*/]+$/, '');
+    if (body === '' || body.endsWith('(')) {
+      return key === '-' ? `${body}-` : body;
     }
-    if (typingNumber) {
-      tokens.push(key);
-    } else {
-      tokens[last] = key;
-    }
-    return { ...calc, tokens };
+    return body + key;
   }
 
-  if (!typingNumber) {
-    tokens.push(key === '.' ? '0.' : key);
-  } else if (key === '.') {
-    if (tokens[last].includes('.')) {
-      return calc;
-    }
-    tokens[last] = tokens[last] === '-' ? '-0.' : `${tokens[last]}.`;
-  } else {
-    tokens[last] += key;
+  // A digit or the point.
+  if (EXPONENT_AT_END.test(s)) {
+    return s;
   }
-  return { ...calc, tokens };
+  const times = last === ')' || last === '%' ? '*' : '';
+  if (key === '.') {
+    const number = /[\d.]*$/.exec(s)?.[0] ?? '';
+    if (number.includes('.')) {
+      return s;
+    }
+    return s + times + (number === '' ? '0.' : '.');
+  }
+  return s + times + key;
+}
+
+function backspace(s: string): string {
+  const exponent = EXPONENT_AT_END.exec(s);
+  return exponent ? s.slice(0, -exponent[0].length) : s.slice(0, -1);
+}
+
+function count(s: string, char: string): number {
+  return s.split(char).length - 1;
 }
 
 function equals(calc: Calc): Calc {
-  if (calc.error || calc.result) {
+  if (calc.result || calc.error) {
     return calc;
   }
-  // A trailing operator is ignored: "5+" gives 5.
-  const tokens = calc.tokens.length % 2 === 0 ? calc.tokens.slice(0, -1) : calc.tokens;
-  if (tokens.length === 0 || tokens[0] === '-') {
+  const parsed = parse(calc.expr);
+  if (!parsed) {
     return calc;
   }
-  const value = evaluate(tokens);
-  if (!Number.isFinite(value)) {
-    return { tokens: [], result: false, error: true };
+  if (!Number.isFinite(parsed.value)) {
+    return { expr: '', result: false, error: true };
   }
-  return { tokens: [formatNumber(value)], result: true, error: false };
+  return { expr: formatNumber(parsed.value), result: true, error: false };
 }
 
-// Multiplication and division first, then addition and subtraction, each from
-// left to right. Division by zero gives NaN, shown as "Error".
-export function evaluate(tokens: readonly string[]): number {
-  const terms = [Number(tokens[0])];
-  for (let i = 1; i < tokens.length; i += 2) {
-    const value = Number(tokens[i + 1]);
-    const last = terms.length - 1;
-    switch (tokens[i]) {
-      case '*':
-        terms[last] *= value;
-        break;
-      case '/':
-        if (value === 0) {
-          return NaN;
-        }
-        terms[last] /= value;
-        break;
-      case '-':
-        terms.push(-value);
-        break;
-      default:
-        terms.push(value);
-    }
+type Parsed = {
+  value: number;
+  // Binary operators and % applied; 0 for a bare number.
+  operations: number;
+};
+
+// Reads the expression as typed: a trailing operator or opening bracket is
+// dropped and missing closing brackets are added. Returns null if nothing is
+// left or it does not parse. Division by zero gives NaN, shown as "Error".
+// % divides the value before it by 100.
+function parse(expr: string): Parsed | null {
+  let s = expr.replace(/[-+*/(]+$/, '');
+  if (s === '') {
+    return null;
   }
-  return terms.reduce((sum, term) => sum + term, 0);
+  s += ')'.repeat(Math.max(0, count(s, '(') - count(s, ')')));
+  const tokens = s.match(/\d+(?:\.\d*)?(?:e[+-]?\d+)?|[-+*/()%]/g) ?? [];
+  if (tokens.join('') !== s) {
+    return null;
+  }
+
+  let pos = 0;
+  let operations = 0;
+  let divisionByZero = false;
+
+  function sum(): number {
+    let value = product();
+    while (tokens[pos] === '+' || tokens[pos] === '-') {
+      const op = tokens[pos++];
+      const right = product();
+      value = op === '+' ? value + right : value - right;
+      operations++;
+    }
+    return value;
+  }
+
+  function product(): number {
+    let value = factor();
+    while (tokens[pos] === '*' || tokens[pos] === '/') {
+      const op = tokens[pos++];
+      const right = factor();
+      if (op === '/' && right === 0) {
+        divisionByZero = true;
+      }
+      value = op === '*' ? value * right : value / right;
+      operations++;
+    }
+    return value;
+  }
+
+  function factor(): number {
+    if (tokens[pos] === '-') {
+      pos++;
+      return -factor();
+    }
+    let value = primary();
+    while (tokens[pos] === '%') {
+      pos++;
+      value /= 100;
+      operations++;
+    }
+    return value;
+  }
+
+  function primary(): number {
+    const token = tokens[pos++];
+    if (token === '(') {
+      const value = sum();
+      if (tokens[pos++] !== ')') {
+        throw new SyntaxError('Unclosed bracket');
+      }
+      return value;
+    }
+    if (token !== undefined && /^\d/.test(token)) {
+      return Number(token);
+    }
+    throw new SyntaxError('Number expected');
+  }
+
+  try {
+    const value = sum();
+    if (pos !== tokens.length) {
+      return null;
+    }
+    return { value: divisionByZero ? NaN : value, operations };
+  } catch {
+    return null;
+  }
 }
 
 // Up to 15 significant digits, which hides floating point noise such as
@@ -149,20 +242,22 @@ export function formatNumber(value: number): string {
   return Math.abs(rounded) >= 1e15 ? rounded.toExponential() : String(rounded);
 }
 
+// The expression with × ÷ − for display; the sign of an exponent stays as is.
+export function display(expr: string): string {
+  return expr.replace(/e[+-]|[-*/]/g, (match) =>
+    match.length > 1 ? match : OPERATOR_SYMBOLS[match as Operator],
+  );
+}
+
 export function show(calc: Calc): string {
   if (calc.error) {
     return 'Error';
   }
-  if (calc.tokens.length === 0) {
-    return '0';
-  }
-  return calc.tokens
-    .map((token, i) => (i % 2 === 1 ? OPERATOR_SYMBOLS[token as Operator] : token.replace(/^-/, '−')))
-    .join('');
+  return calc.expr === '' ? '0' : display(calc.expr);
 }
 
-// The number typed since the start, 'C' or the last result, if the expression
-// has nothing else. The screen checks it against the code on '='.
+// The expression if it is a bare number typed since AC or the last result,
+// with no operator, bracket or %. The screen checks it against the code on '='.
 export function typedNumber(calc: Calc): string | null {
-  return !calc.result && !calc.error && calc.tokens.length === 1 ? calc.tokens[0] : null;
+  return !calc.result && !calc.error && /^[\d.]+$/.test(calc.expr) ? calc.expr : null;
 }

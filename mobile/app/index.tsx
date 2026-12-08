@@ -17,18 +17,24 @@ import { checkCode, hasCode, isCodeFormat, setDemoCode } from '../lib/code';
 import { unlock } from '../lib/lock';
 
 const ROWS: Key[][] = [
-  ['C', '/'],
+  ['AC', '()', '%', '/'],
   ['7', '8', '9', '*'],
   ['4', '5', '6', '-'],
   ['1', '2', '3', '+'],
-  ['0', '.', '='],
+  ['0', '.', 'back', '='],
 ];
 
-// Keys wider than one column.
-const SPANS: Partial<Record<Key, number>> = { C: 3, '0': 2 };
+const TEXTS: Partial<Record<Key, string>> = {
+  '()': '( )',
+  back: '⌫',
+  ...OPERATOR_SYMBOLS,
+};
 
 const LABELS: Partial<Record<Key, string>> = {
-  C: 'Очистить',
+  AC: 'Очистить',
+  '()': 'Скобки',
+  '%': 'Процент',
+  back: 'Стереть',
   '/': 'Разделить',
   '*': 'Умножить',
   '-': 'Минус',
@@ -87,33 +93,30 @@ export default function CalculatorScreen() {
       <View style={styles.keypad}>
         {ROWS.map((row) => (
           <View key={row.join('')} style={styles.row}>
-            {row.map((key) => {
-              const span = SPANS[key] ?? 1;
-              return (
-                <Pressable
-                  key={key}
-                  accessibilityRole="button"
-                  accessibilityLabel={LABELS[key] ?? key}
-                  onPress={() => onKey(key)}
-                  style={({ pressed }) => [
-                    styles.key,
-                    keyStyle(key),
-                    { width: keySize * span + GAP * (span - 1), height: keySize },
-                    pressed && styles.pressed,
+            {row.map((key) => (
+              <Pressable
+                key={key}
+                accessibilityRole="button"
+                accessibilityLabel={LABELS[key] ?? key}
+                onPress={() => onKey(key)}
+                style={({ pressed }) => [
+                  styles.key,
+                  keyStyle(key),
+                  { width: keySize, height: keySize },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.keyText,
+                    key === 'AC' && styles.clearText,
+                    key === '=' && styles.equalsText,
                   ]}
                 >
-                  <Text
-                    style={[
-                      styles.keyText,
-                      key === 'C' && styles.clearText,
-                      key === '=' && styles.equalsText,
-                    ]}
-                  >
-                    {isOperator(key) ? OPERATOR_SYMBOLS[key] : key}
-                  </Text>
-                </Pressable>
-              );
-            })}
+                  {TEXTS[key] ?? key}
+                </Text>
+              </Pressable>
+            ))}
           </View>
         ))}
       </View>
@@ -153,7 +156,7 @@ function keyStyle(key: Key) {
   if (key === '=') {
     return styles.equals;
   }
-  if (key === 'C' || isOperator(key)) {
+  if (key === 'AC' || key === '()' || key === '%' || isOperator(key)) {
     return styles.operator;
   }
   return styles.digit;

@@ -1,10 +1,20 @@
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CodeSetup } from '../components/code-setup';
-import { EMPTY, isOperator, type Key, OPERATOR_SYMBOLS, press, show } from '../lib/calculator';
-import { hasCode } from '../lib/code';
+import {
+  EMPTY,
+  isOperator,
+  type Key,
+  OPERATOR_SYMBOLS,
+  press,
+  show,
+  typedNumber,
+} from '../lib/calculator';
+import { checkCode, hasCode, isCodeFormat } from '../lib/code';
+import { unlock } from '../lib/lock';
 
 const ROWS: Key[][] = [
   ['C', '/'],
@@ -47,6 +57,10 @@ export default function CalculatorScreen() {
   }, []);
 
   function onKey(key: Key) {
+    const typed = typedNumber(calc);
+    if (key === '=' && typed !== null && isCodeFormat(typed)) {
+      openIfCode(typed);
+    }
     setCalc(press(calc, key));
   }
 
@@ -103,6 +117,20 @@ export default function CalculatorScreen() {
       </View>
     </SafeAreaView>
   );
+}
+
+// Runs alongside the normal '=', which shows the result either way: a wrong
+// code, or a store that cannot be read, looks like any other number, with no
+// message and no delay.
+function openIfCode(input: string) {
+  checkCode(input)
+    .then((ok) => {
+      if (ok) {
+        unlock();
+        router.replace('/home');
+      }
+    })
+    .catch(() => {});
 }
 
 // Smaller digits for longer input, so most expressions fit on one line.

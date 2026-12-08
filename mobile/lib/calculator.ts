@@ -160,3 +160,9 @@ export function show(calc: Calc): string {
     .map((token, i) => (i % 2 === 1 ? OPERATOR_SYMBOLS[token as Operator] : token.replace(/^-/, '−')))
     .join('');
 }
+
+// The number typed since the start, 'C' or the last result, if the expression
+// has nothing else. The screen checks it against the code on '='.
+export function typedNumber(calc: Calc): string | null {
+  return !calc.result && !calc.error && calc.tokens.length === 1 ? calc.tokens[0] : null;
+}

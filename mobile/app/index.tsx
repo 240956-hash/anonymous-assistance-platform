@@ -10,6 +10,7 @@ import {
   type Key,
   OPERATOR_SYMBOLS,
   press,
+  preview,
   show,
   typedNumber,
 } from '../lib/calculator';
@@ -53,21 +54,31 @@ const COLORS = {
   clearText: '#31111D',
   equals: '#0B57D0',
   equalsText: '#FFFFFF',
+  preview: '#5F6368',
   ripple: 'rgba(0, 0, 0, 0.12)',
 };
 
 const PADDING = 16;
 const GAP = 12;
+const DISPLAY_PADDING = 24;
+const PREVIEW_SIZE = 40;
+// Digits in the system font are about 0.56 of the font size wide.
+const CHAR_WIDTH = 0.6;
 
 type Stage = 'loading' | 'setup' | 'calculator';
 
 export default function CalculatorScreen() {
   const [stage, setStage] = useState<Stage>('loading');
   const [calc, setCalc] = useState(EMPTY);
-  const { width, height } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
   // Round keys as large as fit: four across, five rows in 60% of the height.
   const keySize = Math.min((width - 2 * PADDING - 3 * GAP) / 4, (height * 0.6 - 4 * GAP) / 5);
   const text = show(calc);
+  const hint = preview(calc);
+  const textWidth = (width - 2 * DISPLAY_PADDING) / fontScale;
+  const main = fit(text, textWidth, 64, 32, 3);
+  // Never larger than the expression above it.
+  const sub = fit(hint, textWidth, Math.min(PREVIEW_SIZE, main.fontSize), 24, 1);
 
   useEffect(() => {
     hasCode()
@@ -97,12 +108,22 @@ export default function CalculatorScreen() {
     <SafeAreaView style={styles.screen}>
       <View style={styles.display}>
         <Text
-          style={[styles.displayText, { fontSize: displayFontSize(text) }]}
-          numberOfLines={3}
+          style={[styles.expression, { fontSize: main.fontSize }]}
+          numberOfLines={main.lines}
           adjustsFontSizeToFit
         >
           {text}
         </Text>
+        {/* Keeps its height when empty, so the expression does not jump. */}
+        <View style={[styles.previewLine, { height: Math.ceil(PREVIEW_SIZE * 1.3 * fontScale) }]}>
+          <Text
+            style={[styles.preview, { fontSize: sub.fontSize }]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+          >
+            {hint}
+          </Text>
+        </View>
       </View>
       <View style={styles.keypad}>
         {ROWS.map((row) => (
@@ -147,18 +168,18 @@ function openIfCode(input: string) {
     .catch(() => {});
 }
 
-// Smaller digits for longer input, so most expressions fit on one line.
-function displayFontSize(text: string): number {
-  if (text.length <= 7) {
-    return 64;
+// Font size and lines for text in the given width: one line as large as max
+// allows, smaller down to min, then wrapped onto up to maxLines lines, and only
+// then smaller than min. Long input shrinks and is never cut.
+function fit(text: string, width: number, max: number, min: number, maxLines: number) {
+  // The width of the text at font size 1.
+  const unit = Math.max(1, text.length) * CHAR_WIDTH;
+  const oneLine = width / unit;
+  if (oneLine >= min) {
+    return { fontSize: Math.floor(Math.min(max, oneLine)), lines: 1 };
   }
-  if (text.length <= 10) {
-    return 52;
-  }
-  if (text.length <= 14) {
-    return 40;
-  }
-  return 32;
+  const lines = Math.min(maxLines, Math.ceil((unit * min) / width));
+  return { fontSize: Math.floor(Math.min(min, (lines * width) / unit)), lines };
 }
 
 function keyStyle(key: Key) {
@@ -198,11 +219,19 @@ const styles = StyleSheet.create({
   display: {
     flex: 1,
     justifyContent: 'flex-end',
-    paddingHorizontal: 24,
-    paddingBottom: 16,
+    paddingHorizontal: DISPLAY_PADDING,
+    paddingBottom: 8,
   },
-  displayText: {
+  expression: {
     color: COLORS.text,
+    fontWeight: '300',
+    textAlign: 'right',
+  },
+  previewLine: {
+    justifyContent: 'center',
+  },
+  preview: {
+    color: COLORS.preview,
     fontWeight: '300',
     textAlign: 'right',
   },

@@ -256,6 +256,19 @@ export function show(calc: Calc): string {
   return calc.expr === '' ? '0' : display(calc.expr);
 }
 
+// The value shown under the expression while typing. Empty for a bare number,
+// an unfinished expression, division by zero and after '='.
+export function preview(calc: Calc): string {
+  if (calc.result || calc.error) {
+    return '';
+  }
+  const parsed = parse(calc.expr);
+  if (!parsed || parsed.operations === 0 || !Number.isFinite(parsed.value)) {
+    return '';
+  }
+  return display(formatNumber(parsed.value));
+}
+
 // The expression if it is a bare number typed since AC or the last result,
 // with no operator, bracket or %. The screen checks it against the code on '='.
 export function typedNumber(calc: Calc): string | null {

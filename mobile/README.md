@@ -21,8 +21,13 @@ npm install
 npx expo start --android
 ```
 
-The app opens on the calculator screen. Until AAP-66 adds the code entry, a
-temporary button opens the platform home screen.
+The app opens on the calculator screen. On first run it asks for a code of 4
+to 8 digits, entered twice. Typing the code and `=` on the calculator opens
+the platform; any other input works as normal arithmetic. The phone keeps only
+a salted SHA-256 hash of the code, in SecureStore.
+
+For a demo build, set `EXPO_PUBLIC_DEMO_BUILD=1` in `.env`: on first run the
+code is set to 0734 without the setup screen. Leave it empty in other builds.
 
 Expo Go runs the app inside the Expo Go app, so the name, package, backup and
 permission settings from `app.json` apply only to a native build

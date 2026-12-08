@@ -44,3 +44,14 @@ export async function checkCode(code: string): Promise<boolean> {
   const [salt, expected] = stored.split(':');
   return (await hash(salt, code)) === expected;
 }
+
+// Demo builds (EXPO_PUBLIC_DEMO_BUILD=1) get the code 0734 on first run
+// instead of the setup screen. A release build without the flag has no demo
+// code: the bundler inlines the variable and drops this branch.
+export async function setDemoCode(): Promise<boolean> {
+  if (process.env.EXPO_PUBLIC_DEMO_BUILD !== '1') {
+    return false;
+  }
+  await saveCode('0734');
+  return true;
+}

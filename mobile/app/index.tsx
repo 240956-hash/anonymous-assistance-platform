@@ -13,7 +13,7 @@ import {
   show,
   typedNumber,
 } from '../lib/calculator';
-import { checkCode, hasCode, isCodeFormat } from '../lib/code';
+import { checkCode, hasCode, isCodeFormat, setDemoCode } from '../lib/code';
 import { unlock } from '../lib/lock';
 
 const ROWS: Key[][] = [
@@ -51,6 +51,8 @@ export default function CalculatorScreen() {
 
   useEffect(() => {
     hasCode()
+      // A demo build gets its code here, without the setup screen.
+      .then((has) => has || setDemoCode())
       .then((has) => setStage(has ? 'calculator' : 'setup'))
       // If the store cannot be read, stay a plain calculator.
       .catch(() => setStage('calculator'));

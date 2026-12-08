@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { CodeSetup } from '../components/code-setup';
 import { EMPTY, isOperator, type Key, OPERATOR_SYMBOLS, press, show } from '../lib/calculator';
+import { hasCode } from '../lib/code';
 
 const ROWS: Key[][] = [
   ['C', '/'],
@@ -28,14 +30,31 @@ const LABELS: Partial<Record<Key, string>> = {
 const PADDING = 16;
 const GAP = 12;
 
+type Stage = 'loading' | 'setup' | 'calculator';
+
 export default function CalculatorScreen() {
+  const [stage, setStage] = useState<Stage>('loading');
   const [calc, setCalc] = useState(EMPTY);
   const { width } = useWindowDimensions();
   const keySize = (width - 2 * PADDING - 3 * GAP) / 4;
   const text = show(calc);
 
+  useEffect(() => {
+    hasCode()
+      .then((has) => setStage(has ? 'calculator' : 'setup'))
+      // If the store cannot be read, stay a plain calculator.
+      .catch(() => setStage('calculator'));
+  }, []);
+
   function onKey(key: Key) {
     setCalc(press(calc, key));
+  }
+
+  if (stage === 'loading') {
+    return <View style={styles.screen} />;
+  }
+  if (stage === 'setup') {
+    return <CodeSetup onDone={() => setStage('calculator')} />;
   }
 
   return (

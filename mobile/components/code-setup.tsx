@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CODE_MAX_LENGTH, CODE_MIN_LENGTH, isCodeFormat, saveCode } from '../lib/code';
+import { PALETTES, useScheme } from '../lib/theme';
 
 type Props = {
   onDone: () => void;
@@ -30,6 +31,7 @@ export function CodeSetup({ onDone }: Props) {
   const [input, setInput] = useState('');
   const [message, setMessage] = useState<Message | null>(null);
   const [saving, setSaving] = useState(false);
+  const colors = PALETTES[useScheme()];
 
   const confirming = first !== null;
   const canContinue = !saving && isCodeFormat(input);
@@ -75,17 +77,17 @@ export function CodeSetup({ onDone }: Props) {
   }
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
       <View style={styles.top}>
-        <Text style={styles.title}>{confirming ? 'Повторите код' : 'Придумайте код'}</Text>
+        <Text style={[styles.title, { color: colors.text }]}>{confirming ? 'Повторите код' : 'Придумайте код'}</Text>
         {confirming ? (
-          <Text style={styles.text}>Наберите тот же код ещё раз.</Text>
+          <Text style={[styles.text, { color: colors.muted }]}>Наберите тот же код ещё раз.</Text>
         ) : (
           <>
-            <Text style={styles.text}>
+            <Text style={[styles.text, { color: colors.muted }]}>
               {`От ${CODE_MIN_LENGTH} до ${CODE_MAX_LENGTH} цифр. Чтобы войти, наберите код на калькуляторе и нажмите «=».`}
             </Text>
-            <Text style={styles.text}>
+            <Text style={[styles.text, { color: colors.muted }]}>
               Не используйте дату рождения и простые комбинации вроде 1234 или 1111.
             </Text>
           </>
@@ -96,10 +98,17 @@ export function CodeSetup({ onDone }: Props) {
           accessibilityLabel={`Введено цифр: ${input.length}`}
         >
           {Array.from({ length: Math.max(CODE_MIN_LENGTH, input.length) }, (_, i) => (
-            <View key={i} style={[styles.dot, i < input.length && styles.dotFilled]} />
+            <View
+              key={i}
+              style={[
+                styles.dot,
+                { borderColor: colors.muted },
+                i < input.length && { backgroundColor: colors.text, borderColor: colors.text },
+              ]}
+            />
           ))}
         </View>
-        {message && <Text style={styles.error}>{MESSAGES[message]}</Text>}
+        {message && <Text style={[styles.error, { color: colors.error }]}>{MESSAGES[message]}</Text>}
       </View>
       <View style={styles.keypad}>
         {PAD.map((row) => (
@@ -116,11 +125,12 @@ export function CodeSetup({ onDone }: Props) {
                   onPress={() => onKey(key)}
                   style={({ pressed }) => [
                     styles.key,
+                    { backgroundColor: colors.digit },
                     pressed && styles.pressed,
                     disabled && styles.disabled,
                   ]}
                 >
-                  <Text style={[styles.keyText, key === 'next' && styles.nextText]}>
+                  <Text style={[styles.keyText, { color: colors.text }, key === 'next' && styles.nextText]}>
                     {key === 'delete' ? '⌫' : key === 'next' ? (confirming ? 'Готово' : 'Далее') : key}
                   </Text>
                 </Pressable>
@@ -136,7 +146,6 @@ export function CodeSetup({ onDone }: Props) {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#fff',
   },
   top: {
     flex: 1,
@@ -148,12 +157,10 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 24,
     fontWeight: '600',
-    color: '#111827',
   },
   text: {
     fontSize: 16,
     lineHeight: 22,
-    color: '#4b5563',
     textAlign: 'center',
   },
   dots: {
@@ -166,15 +173,9 @@ const styles = StyleSheet.create({
     height: 14,
     borderRadius: 7,
     borderWidth: 1.5,
-    borderColor: '#9ca3af',
-  },
-  dotFilled: {
-    backgroundColor: '#1f2937',
-    borderColor: '#1f2937',
   },
   error: {
     fontSize: 15,
-    color: '#b91c1c',
     textAlign: 'center',
   },
   keypad: {
@@ -191,7 +192,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 16,
-    backgroundColor: '#f3f4f6',
   },
   pressed: {
     opacity: 0.6,
@@ -201,7 +201,6 @@ const styles = StyleSheet.create({
   },
   keyText: {
     fontSize: 26,
-    color: '#111827',
   },
   nextText: {
     fontSize: 18,

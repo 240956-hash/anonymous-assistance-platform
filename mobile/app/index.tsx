@@ -16,6 +16,7 @@ import {
 } from '../lib/calculator';
 import { checkCode, hasCode, isCodeFormat, setDemoCode } from '../lib/code';
 import { unlock } from '../lib/lock';
+import { type Palette, PALETTES, useScheme } from '../lib/theme';
 
 const ROWS: Key[][] = [
   ['AC', '()', '%', '/'],
@@ -44,20 +45,6 @@ const LABELS: Partial<Record<Key, string>> = {
   '=': 'Равно',
 };
 
-const COLORS = {
-  background: '#F8F9FF',
-  text: '#191C20',
-  digit: '#E6E8EE',
-  operator: '#D3E3FD',
-  operatorText: '#041E49',
-  clear: '#FFD8E4',
-  clearText: '#31111D',
-  equals: '#0B57D0',
-  equalsText: '#FFFFFF',
-  preview: '#5F6368',
-  ripple: 'rgba(0, 0, 0, 0.12)',
-};
-
 const PADDING = 16;
 const GAP = 12;
 const DISPLAY_PADDING = 24;
@@ -70,6 +57,7 @@ type Stage = 'loading' | 'setup' | 'calculator';
 export default function CalculatorScreen() {
   const [stage, setStage] = useState<Stage>('loading');
   const [calc, setCalc] = useState(EMPTY);
+  const colors = PALETTES[useScheme()];
   const { width, height, fontScale } = useWindowDimensions();
   // Round keys as large as fit: four across, five rows in 60% of the height.
   const keySize = Math.min((width - 2 * PADDING - 3 * GAP) / 4, (height * 0.6 - 4 * GAP) / 5);
@@ -98,17 +86,17 @@ export default function CalculatorScreen() {
   }
 
   if (stage === 'loading') {
-    return <View style={styles.screen} />;
+    return <View style={[styles.screen, { backgroundColor: colors.background }]} />;
   }
   if (stage === 'setup') {
     return <CodeSetup onDone={() => setStage('calculator')} />;
   }
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
       <View style={styles.display}>
         <Text
-          style={[styles.expression, { fontSize: main.fontSize }]}
+          style={[styles.expression, { color: colors.text, fontSize: main.fontSize }]}
           numberOfLines={main.lines}
           adjustsFontSizeToFit
         >
@@ -117,7 +105,7 @@ export default function CalculatorScreen() {
         {/* Keeps its height when empty, so the expression does not jump. */}
         <View style={[styles.previewLine, { height: Math.ceil(PREVIEW_SIZE * 1.3 * fontScale) }]}>
           <Text
-            style={[styles.preview, { fontSize: sub.fontSize }]}
+            style={[styles.preview, { color: colors.muted, fontSize: sub.fontSize }]}
             numberOfLines={1}
             adjustsFontSizeToFit
           >
@@ -128,25 +116,38 @@ export default function CalculatorScreen() {
       <View style={styles.keypad}>
         {ROWS.map((row) => (
           <View key={row.join('')} style={styles.row}>
-            {row.map((key) => (
-              <Pressable
-                key={key}
-                accessibilityRole="button"
-                accessibilityLabel={LABELS[key] ?? key}
-                onPress={() => onKey(key)}
-                android_ripple={{ color: COLORS.ripple }}
-                style={({ pressed }) => [
-                  styles.key,
-                  keyStyle(key),
-                  { width: keySize, height: keySize, borderRadius: keySize / 2 },
-                  pressed && Platform.OS === 'ios' && styles.pressed,
-                ]}
-              >
-                <Text style={[styles.keyText, keyTextStyle(key)]}>
-                  {TEXTS[key] ?? key}
-                </Text>
-              </Pressable>
-            ))}
+            {row.map((key) => {
+              const tone = keyTone(key, colors);
+              return (
+                <Pressable
+                  key={key}
+                  accessibilityRole="button"
+                  accessibilityLabel={LABELS[key] ?? key}
+                  onPress={() => onKey(key)}
+                  android_ripple={{ color: colors.ripple }}
+                  style={({ pressed }) => [
+                    styles.key,
+                    {
+                      width: keySize,
+                      height: keySize,
+                      borderRadius: keySize / 2,
+                      backgroundColor: tone.background,
+                    },
+                    pressed && Platform.OS === 'ios' && styles.pressed,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.keyText,
+                      (key === 'AC' || key === '()') && styles.smallText,
+                      { color: tone.text },
+                    ]}
+                  >
+                    {TEXTS[key] ?? key}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
         ))}
       </View>
@@ -182,39 +183,22 @@ function fit(text: string, width: number, max: number, min: number, maxLines: nu
   return { fontSize: Math.floor(Math.min(min, (lines * width) / unit)), lines };
 }
 
-function keyStyle(key: Key) {
+function keyTone(key: Key, colors: Palette) {
   if (key === '=') {
-    return styles.equals;
+    return { background: colors.equals, text: colors.equalsText };
   }
   if (key === 'AC') {
-    return styles.clear;
+    return { background: colors.clear, text: colors.clearText };
   }
   if (key === '()' || key === '%' || isOperator(key)) {
-    return styles.operator;
+    return { background: colors.operator, text: colors.operatorText };
   }
-  return styles.digit;
-}
-
-function keyTextStyle(key: Key) {
-  if (key === '=') {
-    return styles.equalsText;
-  }
-  if (key === 'AC') {
-    return [styles.clearText, styles.smallText];
-  }
-  if (key === '()') {
-    return [styles.operatorText, styles.smallText];
-  }
-  if (key === '%' || isOperator(key)) {
-    return styles.operatorText;
-  }
-  return null;
+  return { background: colors.digit, text: colors.text };
 }
 
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: COLORS.background,
   },
   display: {
     flex: 1,
@@ -223,7 +207,6 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   expression: {
-    color: COLORS.text,
     fontWeight: '300',
     textAlign: 'right',
   },
@@ -231,7 +214,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   preview: {
-    color: COLORS.preview,
     fontWeight: '300',
     textAlign: 'right',
   },
@@ -249,35 +231,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  digit: {
-    backgroundColor: COLORS.digit,
-  },
-  operator: {
-    backgroundColor: COLORS.operator,
-  },
-  clear: {
-    backgroundColor: COLORS.clear,
-  },
-  equals: {
-    backgroundColor: COLORS.equals,
-  },
   pressed: {
     opacity: 0.6,
   },
   keyText: {
     fontSize: 30,
-    color: COLORS.text,
   },
   smallText: {
     fontSize: 24,
-  },
-  operatorText: {
-    color: COLORS.operatorText,
-  },
-  clearText: {
-    color: COLORS.clearText,
-  },
-  equalsText: {
-    color: COLORS.equalsText,
   },
 });

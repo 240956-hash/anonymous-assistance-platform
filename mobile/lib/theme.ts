@@ -1,3 +1,5 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useSyncExternalStore } from 'react';
 import { useColorScheme } from 'react-native';
 
 // Colours of the calculator and code screens, Material 3 tones in light and
@@ -59,7 +61,53 @@ export const PALETTES: Record<Scheme, Palette> = {
   },
 };
 
-// Dark or light, as set in the system.
+// The theme chosen in the menu. Only the choice is stored.
+export type ThemeSetting = Scheme | 'system';
+
+const SETTING_KEY = 'calc_theme';
+
+let setting: ThemeSetting = 'system';
+let chosenNow = false;
+const listeners = new Set<() => void>();
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function apply(next: ThemeSetting) {
+  setting = next;
+  listeners.forEach((listener) => listener());
+}
+
+// Read once at start. Until then, or if it cannot be read, the theme follows
+// the system.
+AsyncStorage.getItem(SETTING_KEY)
+  .then((saved) => {
+    if (!chosenNow && (saved === 'light' || saved === 'dark')) {
+      apply(saved);
+    }
+  })
+  .catch(() => {});
+
+export function setThemeSetting(next: ThemeSetting) {
+  chosenNow = true;
+  apply(next);
+  AsyncStorage.setItem(SETTING_KEY, next).catch(() => {});
+}
+
+export function useThemeSetting(): ThemeSetting {
+  return useSyncExternalStore(subscribe, () => setting);
+}
+
+// Dark or light: as chosen in the menu, otherwise as set in the system.
 export function useScheme(): Scheme {
-  return useColorScheme() === 'dark' ? 'dark' : 'light';
+  const system = useColorScheme();
+  const chosen = useThemeSetting();
+  if (chosen !== 'system') {
+    return chosen;
+  }
+  return system === 'dark' ? 'dark' : 'light';
 }

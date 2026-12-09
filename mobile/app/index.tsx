@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -60,7 +61,8 @@ type Stage = 'loading' | 'setup' | 'calculator';
 export default function CalculatorScreen() {
   const [stage, setStage] = useState<Stage>('loading');
   const [calc, setCalc] = useState(EMPTY);
-  const colors = PALETTES[useScheme()];
+  const scheme = useScheme();
+  const colors = PALETTES[scheme];
   const { width, height, fontScale } = useWindowDimensions();
   // Round keys as large as fit: four across, five rows in 60% of the height.
   const keySize = Math.min((width - 2 * PADDING - 3 * GAP) / 4, (height * 0.6 - 4 * GAP) / 5);
@@ -93,15 +95,25 @@ export default function CalculatorScreen() {
     setCalc(press(calc, key));
   }
 
+  // The root layout's status bar follows the system; this one follows the
+  // theme chosen in the menu.
+  const statusBar = <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />;
+
   if (stage === 'loading') {
-    return <View style={[styles.screen, { backgroundColor: colors.background }]} />;
+    return <View style={[styles.screen, { backgroundColor: colors.background }]}>{statusBar}</View>;
   }
   if (stage === 'setup') {
-    return <CodeSetup onDone={() => setStage('calculator')} />;
+    return (
+      <>
+        {statusBar}
+        <CodeSetup onDone={() => setStage('calculator')} />
+      </>
+    );
   }
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
+      {statusBar}
       <View style={styles.topBar}>
         <CalculatorMenu colors={colors} />
       </View>

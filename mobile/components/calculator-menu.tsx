@@ -3,13 +3,20 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { clearHistory, useHistory } from '../lib/history';
-import type { Palette } from '../lib/theme';
+import { type Palette, setThemeSetting, type ThemeSetting, useThemeSetting } from '../lib/theme';
 
-type Panel = 'menu' | 'history' | 'help';
+type Panel = 'menu' | 'history' | 'theme' | 'help';
 
 const ITEMS: { label: string; panel: Panel }[] = [
   { label: 'История', panel: 'history' },
+  { label: 'Тема', panel: 'theme' },
   { label: 'Справка', panel: 'help' },
+];
+
+const THEMES: { label: string; value: ThemeSetting }[] = [
+  { label: 'Светлая', value: 'light' },
+  { label: 'Тёмная', value: 'dark' },
+  { label: 'Как в системе', value: 'system' },
 ];
 
 const HELP = [
@@ -72,6 +79,17 @@ export function CalculatorMenu({ colors }: Props) {
           </>
         )}
         {panel === 'history' && <History colors={colors} onClose={close} />}
+        {panel === 'theme' && (
+          <Dialog title="Выбор темы" colors={colors} onClose={close} closeLabel="Отмена">
+            <ThemeOptions
+              colors={colors}
+              onChoose={(value) => {
+                setThemeSetting(value);
+                close();
+              }}
+            />
+          </Dialog>
+        )}
         {panel === 'help' && (
           <Dialog title="Справка" colors={colors} onClose={close} closeLabel="Понятно">
             {HELP.map((line) => (
@@ -137,6 +155,38 @@ function History({ colors, onClose }: { colors: Palette; onClose: () => void }) 
           ))}
         </ScrollView>
       )}
+    </View>
+  );
+}
+
+type ThemeOptionsProps = {
+  colors: Palette;
+  onChoose: (value: ThemeSetting) => void;
+};
+
+function ThemeOptions({ colors, onChoose }: ThemeOptionsProps) {
+  const current = useThemeSetting();
+
+  return (
+    <View accessibilityRole="radiogroup">
+      {THEMES.map((theme) => {
+        const selected = theme.value === current;
+        return (
+          <Pressable
+            key={theme.value}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: selected }}
+            onPress={() => onChoose(theme.value)}
+            android_ripple={{ color: colors.ripple }}
+            style={styles.option}
+          >
+            <View style={[styles.radio, { borderColor: selected ? colors.equals : colors.muted }]}>
+              {selected && <View style={[styles.radioDot, { backgroundColor: colors.equals }]} />}
+            </View>
+            <Text style={[styles.optionText, { color: colors.text }]}>{theme.label}</Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
@@ -248,6 +298,28 @@ const styles = StyleSheet.create({
     fontSize: 28,
     fontWeight: '300',
     textAlign: 'right',
+  },
+  option: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    minHeight: 48,
+  },
+  radio: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radioDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
+  optionText: {
+    fontSize: 16,
   },
   scrim: {
     flex: 1,

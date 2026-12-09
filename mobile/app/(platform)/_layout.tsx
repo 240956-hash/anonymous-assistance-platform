@@ -1,4 +1,5 @@
 import { Redirect, Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 
 import { isUnlocked } from '../../lib/lock';
 
@@ -10,8 +11,12 @@ export default function PlatformLayout() {
   }
 
   return (
-    <Stack>
-      <Stack.Screen name="home" options={{ title: 'Главная' }} />
-    </Stack>
+    <>
+      {/* The platform screens are light for now, whatever the system theme. */}
+      <StatusBar style="dark" />
+      <Stack>
+        <Stack.Screen name="home" options={{ title: 'Главная' }} />
+      </Stack>
+    </>
   );
 }

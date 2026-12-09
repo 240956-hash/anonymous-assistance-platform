@@ -16,6 +16,7 @@ export default function PlatformLayout() {
       <StatusBar style="dark" />
       <Stack>
         <Stack.Screen name="home" options={{ title: 'Главная' }} />
+        <Stack.Screen name="change-code" options={{ title: 'Код входа' }} />
       </Stack>
     </>
   );

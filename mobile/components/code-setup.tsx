@@ -2,18 +2,24 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { CODE_MAX_LENGTH, CODE_MIN_LENGTH, isCodeFormat, saveCode } from '../lib/code';
-import { PALETTES, useScheme } from '../lib/theme';
+import { checkCode, CODE_MAX_LENGTH, CODE_MIN_LENGTH, isCodeFormat, saveCode } from '../lib/code';
+import { PALETTES, type Scheme, useScheme } from '../lib/theme';
 
 type Props = {
   onDone: () => void;
+  // Changing the code: the current one is asked for first.
+  change?: boolean;
+  // Colours of this theme instead of the calculator's.
+  scheme?: Scheme;
 };
 
-type Message = 'mismatch' | 'failed';
+type Message = 'mismatch' | 'failed' | 'wrong' | 'unchecked';
 
 const MESSAGES: Record<Message, string> = {
   mismatch: 'Коды не совпадают. Придумайте код заново.',
   failed: 'Не удалось сохранить код. Попробуйте ещё раз.',
+  wrong: 'Неверный код.',
+  unchecked: 'Не удалось проверить код. Попробуйте ещё раз.',
 };
 
 const PAD = [
@@ -23,18 +29,28 @@ const PAD = [
   ['delete', '0', 'next'],
 ];
 
-// First run: the user chooses the calculator code and types it twice. Its own
-// keypad keeps the code away from the system keyboard. The digits stay only
-// in this screen's state until the hash is saved.
-export function CodeSetup({ onDone }: Props) {
+// The user chooses the calculator code and types it twice: on first run, or
+// to change it after unlocking, after typing the current one. Its own keypad
+// keeps the code away from the system keyboard. The digits stay only in this
+// screen's state until the hash is saved.
+export function CodeSetup({ onDone, change = false, scheme }: Props) {
+  const [verified, setVerified] = useState(!change);
   const [first, setFirst] = useState<string | null>(null);
   const [input, setInput] = useState('');
   const [message, setMessage] = useState<Message | null>(null);
-  const [saving, setSaving] = useState(false);
-  const colors = PALETTES[useScheme()];
+  const [busy, setBusy] = useState(false);
+  const calculatorScheme = useScheme();
+  const colors = PALETTES[scheme ?? calculatorScheme];
 
   const confirming = first !== null;
-  const canContinue = !saving && isCodeFormat(input);
+  const canContinue = !busy && isCodeFormat(input);
+  const title = !verified
+    ? 'Введите текущий код'
+    : confirming
+      ? 'Повторите код'
+      : change
+        ? 'Придумайте новый код'
+        : 'Придумайте код';
 
   function startOver(reason: Message) {
     setFirst(null);
@@ -44,6 +60,19 @@ export function CodeSetup({ onDone }: Props) {
 
   async function next() {
     if (!canContinue) {
+      return;
+    }
+    if (!verified) {
+      setInput('');
+      setBusy(true);
+      try {
+        const ok = await checkCode(input);
+        setVerified(ok);
+        setMessage(ok ? null : 'wrong');
+      } catch {
+        setMessage('unchecked');
+      }
+      setBusy(false);
       return;
     }
     if (!confirming) {
@@ -56,12 +85,12 @@ export function CodeSetup({ onDone }: Props) {
       startOver('mismatch');
       return;
     }
-    setSaving(true);
+    setBusy(true);
     try {
       await saveCode(input);
       onDone();
     } catch {
-      setSaving(false);
+      setBusy(false);
       startOver('failed');
     }
   }
@@ -71,7 +100,7 @@ export function CodeSetup({ onDone }: Props) {
       next();
     } else if (key === 'delete') {
       setInput(input.slice(0, -1));
-    } else if (!saving && input.length < CODE_MAX_LENGTH) {
+    } else if (!busy && input.length < CODE_MAX_LENGTH) {
       setInput(input + key);
     }
   }
@@ -79,8 +108,12 @@ export function CodeSetup({ onDone }: Props) {
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
       <View style={styles.top}>
-        <Text style={[styles.title, { color: colors.text }]}>{confirming ? 'Повторите код' : 'Придумайте код'}</Text>
-        {confirming ? (
+        <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
+        {!verified ? (
+          <Text style={[styles.text, { color: colors.muted }]}>
+            Тот, что вы набираете на калькуляторе.
+          </Text>
+        ) : confirming ? (
           <Text style={[styles.text, { color: colors.muted }]}>Наберите тот же код ещё раз.</Text>
         ) : (
           <>

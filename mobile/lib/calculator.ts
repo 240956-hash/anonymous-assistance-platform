@@ -156,8 +156,9 @@ function complete(expr: string): string {
 }
 
 // Reads the completed expression. Returns null if nothing is left or it does
-// not parse. Division by zero gives NaN, shown as "Error". % divides the value
-// before it by 100.
+// not parse. Division by zero gives NaN, shown as "Error". % is a percent:
+// a+b% and a−b% add or take away b percent of a (200+10% = 220); anywhere else
+// it divides the value before it by 100 (200×10% = 20, 50% = 0.5).
 function parse(expr: string): Parsed | null {
   const s = complete(expr);
   if (s === '') {
@@ -173,19 +174,24 @@ function parse(expr: string): Parsed | null {
   let divisionByZero = false;
 
   function sum(): number {
-    let value = product();
+    let value = product().value;
     while (tokens[pos] === '+' || tokens[pos] === '-') {
       const op = tokens[pos++];
       const right = product();
-      value = op === '+' ? value + right : value - right;
+      // b% right after + or − is b percent of everything before it.
+      const amount = right.percent ? value * right.value : right.value;
+      value = op === '+' ? value + amount : value - amount;
       operations++;
     }
     return value;
   }
 
-  function product(): number {
+  // percent: the term is one factor ending with %, such as 10% or (5+5)%.
+  function product(): { value: number; percent: boolean } {
     let value = factor();
+    let percent = tokens[pos - 1] === '%';
     while (tokens[pos] === '*' || tokens[pos] === '/') {
+      percent = false;
       const op = tokens[pos++];
       const right = factor();
       if (op === '/' && right === 0) {
@@ -194,7 +200,7 @@ function parse(expr: string): Parsed | null {
       value = op === '*' ? value * right : value / right;
       operations++;
     }
-    return value;
+    return { value, percent };
   }
 
   function factor(): number {

@@ -148,16 +148,21 @@ type Parsed = {
   operations: number;
 };
 
-// Reads the expression as typed: a trailing operator or opening bracket is
-// dropped and missing closing brackets are added. Returns null if nothing is
-// left or it does not parse. Division by zero gives NaN, shown as "Error".
-// % divides the value before it by 100.
+// The expression as '=' reads it: a trailing operator or opening bracket is
+// dropped and missing closing brackets are added.
+function complete(expr: string): string {
+  const s = expr.replace(/[-+*/(]+$/, '');
+  return s + ')'.repeat(Math.max(0, count(s, '(') - count(s, ')')));
+}
+
+// Reads the completed expression. Returns null if nothing is left or it does
+// not parse. Division by zero gives NaN, shown as "Error". % divides the value
+// before it by 100.
 function parse(expr: string): Parsed | null {
-  let s = expr.replace(/[-+*/(]+$/, '');
+  const s = complete(expr);
   if (s === '') {
     return null;
   }
-  s += ')'.repeat(Math.max(0, count(s, '(') - count(s, ')')));
   const tokens = s.match(/\d+(?:\.\d*)?(?:e[+-]?\d+)?|[-+*/()%]/g) ?? [];
   if (tokens.join('') !== s) {
     return null;
@@ -254,6 +259,11 @@ export function show(calc: Calc): string {
     return 'Error';
   }
   return calc.expr === '' ? '0' : display(calc.expr);
+}
+
+// The expression as '=' reads it, for the history: 2×(3+1 becomes 2×(3+1).
+export function completed(calc: Calc): string {
+  return display(complete(calc.expr));
 }
 
 // The value shown under the expression while typing. Empty for a bare number,

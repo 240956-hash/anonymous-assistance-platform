@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { CalculatorMenu } from '../components/calculator-menu';
 import { CodeSetup } from '../components/code-setup';
 import {
+  completed,
   EMPTY,
   isOperator,
   type Key,
@@ -16,6 +17,7 @@ import {
   typedNumber,
 } from '../lib/calculator';
 import { checkCode, hasCode, isCodeFormat, setDemoCode } from '../lib/code';
+import { addEntry } from '../lib/history';
 import { unlock } from '../lib/lock';
 import { type Palette, PALETTES, useScheme } from '../lib/theme';
 
@@ -82,6 +84,11 @@ export default function CalculatorScreen() {
     const typed = typedNumber(calc);
     if (key === '=' && typed !== null && isCodeFormat(typed)) {
       openIfCode(typed);
+    }
+    // The preview is empty for a bare number, so the code never gets into the
+    // history.
+    if (key === '=' && hint !== '') {
+      addEntry(completed(calc), hint);
     }
     setCalc(press(calc, key));
   }

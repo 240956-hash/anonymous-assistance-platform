@@ -1,12 +1,16 @@
 import { type ReactNode, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { clearHistory, useHistory } from '../lib/history';
 import type { Palette } from '../lib/theme';
 
-type Panel = 'menu' | 'help';
+type Panel = 'menu' | 'history' | 'help';
 
-const ITEMS: { label: string; panel: Panel }[] = [{ label: 'Справка', panel: 'help' }];
+const ITEMS: { label: string; panel: Panel }[] = [
+  { label: 'История', panel: 'history' },
+  { label: 'Справка', panel: 'help' },
+];
 
 const HELP = [
   '«( )» ставит открывающую или закрывающую скобку, смотря что нужно.',
@@ -67,6 +71,7 @@ export function CalculatorMenu({ colors }: Props) {
             </View>
           </>
         )}
+        {panel === 'history' && <History colors={colors} onClose={close} />}
         {panel === 'help' && (
           <Dialog title="Справка" colors={colors} onClose={close} closeLabel="Понятно">
             {HELP.map((line) => (
@@ -78,6 +83,61 @@ export function CalculatorMenu({ colors }: Props) {
         )}
       </Modal>
     </>
+  );
+}
+
+function History({ colors, onClose }: { colors: Palette; onClose: () => void }) {
+  const entries = useHistory();
+  const insets = useSafeAreaInsets();
+
+  return (
+    <View
+      style={[
+        styles.history,
+        { backgroundColor: colors.background, paddingTop: insets.top, paddingBottom: insets.bottom },
+      ]}
+    >
+      <View style={styles.historyBar}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Назад"
+          onPress={onClose}
+          android_ripple={{ color: colors.ripple, borderless: true, radius: 24 }}
+          style={styles.more}
+        >
+          <Text style={[styles.backText, { color: colors.text }]}>←</Text>
+        </Pressable>
+        <Text accessibilityRole="header" style={[styles.historyTitle, { color: colors.text }]}>
+          История
+        </Text>
+        {entries.length > 0 && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={clearHistory}
+            android_ripple={{ color: colors.ripple }}
+            style={styles.textButton}
+          >
+            <Text style={[styles.dialogButtonText, { color: colors.equals }]}>Очистить</Text>
+          </Pressable>
+        )}
+      </View>
+      {entries.length === 0 ? (
+        <View style={styles.historyEmpty}>
+          <Text style={[styles.dialogText, { color: colors.muted }]}>История пуста</Text>
+        </View>
+      ) : (
+        <ScrollView contentContainerStyle={styles.historyList}>
+          {[...entries].reverse().map((entry) => (
+            <View key={entry.id} style={styles.entry}>
+              <Text style={[styles.entryExpression, { color: colors.muted }]}>
+                {entry.expression}
+              </Text>
+              <Text style={[styles.entryResult, { color: colors.text }]}>= {entry.result}</Text>
+            </View>
+          ))}
+        </ScrollView>
+      )}
+    </View>
   );
 }
 
@@ -142,6 +202,52 @@ const styles = StyleSheet.create({
   },
   menuText: {
     fontSize: 16,
+  },
+  history: {
+    flex: 1,
+  },
+  historyBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 4,
+    paddingTop: 4,
+  },
+  backText: {
+    fontSize: 24,
+  },
+  historyTitle: {
+    flex: 1,
+    fontSize: 22,
+  },
+  textButton: {
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    borderRadius: 20,
+    overflow: 'hidden',
+  },
+  historyEmpty: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  historyList: {
+    padding: 24,
+    gap: 24,
+  },
+  entry: {
+    alignItems: 'flex-end',
+    gap: 4,
+  },
+  entryExpression: {
+    fontSize: 18,
+    textAlign: 'right',
+  },
+  entryResult: {
+    fontSize: 28,
+    fontWeight: '300',
+    textAlign: 'right',
   },
   scrim: {
     flex: 1,

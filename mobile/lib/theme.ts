@@ -12,10 +12,14 @@ export type Palette = {
   operatorText: string;
   clear: string;
   clearText: string;
+  // The = key; also the accent of menus and dialogs.
   equals: string;
   equalsText: string;
   error: string;
   ripple: string;
+  // Menus and dialogs, and the shade behind a dialog.
+  surface: string;
+  scrim: string;
 };
 
 export type Scheme = 'light' | 'dark';
@@ -34,6 +38,8 @@ export const PALETTES: Record<Scheme, Palette> = {
     equalsText: '#FFFFFF',
     error: '#B3261E',
     ripple: 'rgba(0, 0, 0, 0.12)',
+    surface: '#F0F4F9',
+    scrim: 'rgba(0, 0, 0, 0.4)',
   },
   dark: {
     background: '#111318',
@@ -48,6 +54,8 @@ export const PALETTES: Record<Scheme, Palette> = {
     equalsText: '#062E6F',
     error: '#F2B8B5',
     ripple: 'rgba(255, 255, 255, 0.16)',
+    surface: '#282A2F',
+    scrim: 'rgba(0, 0, 0, 0.4)',
   },
 };
 

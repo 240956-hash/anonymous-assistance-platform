@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { CalculatorMenu } from '../components/calculator-menu';
 import { CodeSetup } from '../components/code-setup';
 import {
   EMPTY,
@@ -94,6 +95,9 @@ export default function CalculatorScreen() {
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
+      <View style={styles.topBar}>
+        <CalculatorMenu colors={colors} />
+      </View>
       <View style={styles.display}>
         <Text
           style={[styles.expression, { color: colors.text, fontSize: main.fontSize }]}
@@ -199,6 +203,12 @@ function keyTone(key: Key, colors: Palette) {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
+  },
+  topBar: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    paddingHorizontal: 4,
+    paddingTop: 4,
   },
   display: {
     flex: 1,

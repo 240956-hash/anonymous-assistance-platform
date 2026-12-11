@@ -1,3 +1,4 @@
+import { Link } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 
 // Placeholders: each section gets its own screen in a later task.
@@ -18,6 +19,9 @@ export default function HomeScreen() {
           <Text style={styles.itemText}>{title}</Text>
         </View>
       ))}
+      <Link href="/change-code" style={styles.link}>
+        Сменить код входа
+      </Link>
     </View>
   );
 }
@@ -36,5 +40,12 @@ const styles = StyleSheet.create({
   },
   itemText: {
     fontSize: 18,
+  },
+  link: {
+    marginTop: 'auto',
+    alignSelf: 'center',
+    padding: 12,
+    fontSize: 15,
+    color: '#6b7280',
   },
 });

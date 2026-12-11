@@ -117,3 +117,12 @@ export function subscribeToMessages(requestId: string, onMessage: (m: ChatMessag
     void supabase.removeChannel(channel);
   };
 }
+
+// Deletes one of the user's requests with all its messages (AAP-47). The
+// server checks that the request is the caller's; there is no direct delete.
+export async function deleteRequest(requestId: string): Promise<void> {
+  const { error } = await supabase.rpc('delete_request', { request_id: requestId });
+  if (error) {
+    throw new Error('Could not delete the request');
+  }
+}

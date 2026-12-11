@@ -70,3 +70,14 @@ export async function recoverAccount(publicId: string, phrase: string): Promise<
   }
   return data;
 }
+
+// Deletes the whole account (AAP-47): all requests and messages, the account
+// row and the auth account, so the old ID and phrase stop working. Then the
+// local session is cleared; the next start signs in anonymously anew.
+export async function deleteAccount(): Promise<void> {
+  const { error } = await supabase.rpc('delete_my_account');
+  if (error) {
+    throw new Error('Could not delete the account');
+  }
+  await supabase.auth.signOut({ scope: 'local' });
+}

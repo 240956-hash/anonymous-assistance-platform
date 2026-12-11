@@ -54,6 +54,7 @@ export default function PlatformLayout() {
         </Stack.Protected>
         <Stack.Protected guard={!ready} redirectTo="/home">
           <Stack.Screen name="welcome" options={{ headerShown: false }} />
+          <Stack.Screen name="recover" options={{ title: 'Вход по ID' }} />
         </Stack.Protected>
       </Stack>
     </>

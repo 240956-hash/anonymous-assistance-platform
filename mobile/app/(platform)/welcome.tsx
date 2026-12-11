@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -64,6 +65,12 @@ export default function WelcomeScreen() {
           ) : (
             <Button title="Начать" onPress={start} busy={busy} />
           )}
+          <Button
+            title="У меня уже есть ID"
+            secondary
+            disabled={busy}
+            onPress={() => router.push('/recover')}
+          />
         </View>
       </ScrollView>
     </SafeAreaView>

@@ -66,12 +66,38 @@ class LargeSecureStore {
   }
 }
 
+// React Native gives requests no timeout. After a lost connection a request
+// can hang for minutes, and supabase-js keeps its auth lock meanwhile, so
+// every later request waits too. After 15 s the request fails like any
+// network error, and the screen offers «Повторить».
+const REQUEST_TIMEOUT_MS = 15000;
+
+function fetchWithTimeout(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  // Keep a signal the caller passed, for example through abortSignal().
+  const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+  return fetch(input, { ...init, signal }).catch((error: unknown) => {
+    // React Native rejects an aborted request with a plain Error, and
+    // postgrest-js retries a read after such an error 3 more times. Under
+    // the standard name it gives up at once.
+    if (signal.aborted) {
+      const aborted = new Error('Request aborted');
+      aborted.name = 'AbortError';
+      throw aborted;
+    }
+    throw error;
+  });
+}
+
 export const supabase = createClient(supabaseUrl, supabasePublishableKey, {
   auth: {
     storage: new LargeSecureStore(),
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: false,
+  },
+  global: {
+    fetch: fetchWithTimeout,
   },
 });
 

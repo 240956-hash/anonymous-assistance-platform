@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import LoginScreen from './components/LoginScreen';
+import RequestList, { type StatusFilter } from './components/RequestList';
 import { currentUserId, loadSpecialist, onSessionEnded, signOut, type Specialist } from './lib/auth';
 import { errorText } from './lib/errors';
 import { ROLE_LABELS } from './lib/labels';
@@ -15,6 +16,7 @@ const NO_ACCESS = 'Нет доступа. Этот кабинет открыт �
 
 export default function App() {
   const [auth, setAuth] = useState<AuthState>({ kind: 'loading' });
+  const [filter, setFilter] = useState<StatusFilter>('all');
   // Set while this tab signs out itself, so that the end of the session is
   // not reported as unexpected.
   const signingOut = useRef(false);
@@ -124,7 +126,7 @@ export default function App() {
         </div>
       </header>
       <main className="page">
-        <p className="muted">Назначенные обращения появятся здесь.</p>
+        <RequestList filter={filter} onFilterChange={setFilter} />
       </main>
     </div>
   );

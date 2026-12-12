@@ -1,0 +1,4 @@
+fastembed>=0.7
+supabase>=2.10
+python-dotenv>=1.0
+pytest>=8.0

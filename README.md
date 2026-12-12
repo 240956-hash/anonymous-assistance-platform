@@ -39,6 +39,28 @@ The Supabase publishable key goes to `mobile/.env` and `admin-web/.env`.
 The Supabase secret key and the LLM key go only to `ai-service/.env` and
 GitHub Secrets, never into the app. `.env` files are not committed.
 
+## CI
+
+GitHub Actions checks every pull request to `main` and every push to `main`
+(`.github/workflows/ci.yml`): lint, type check and unit tests of `mobile/`,
+unit tests of `ai-service/`, and all Supabase migrations applied to an empty
+local database. These checks use no secrets and never touch the live Supabase
+project. How to run them locally: `CONTRIBUTING.md`.
+
+The integration checks (`.github/workflows/integration.yml`) run the
+`mobile/scripts/check-*.mjs` scripts against the live Supabase project and
+create test accounts there, so they run only by hand (Actions → Integration
+checks → Run workflow). They need these repository secrets in Settings →
+Secrets and variables → Actions. The values are never written to the
+repository.
+
+| Secret | What it holds |
+|---|---|
+| `SUPABASE_URL` | URL of the Supabase project |
+| `SUPABASE_PUBLISHABLE_KEY` | Publishable key of the project, never the secret key |
+| `TEST_LAWYER_PASSWORD` | Password of the test lawyer `aap.lawyer@example.com` |
+| `TEST_PSYCHOLOGIST_PASSWORD` | Password of the test psychologist `aap.psychologist@example.com` |
+
 ## History
 
 The first prototype was built on Django. It is preserved in the tag

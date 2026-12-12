@@ -10,6 +10,7 @@ export type StatusFilter = RequestStatus | 'all';
 type Props = {
   filter: StatusFilter;
   onFilterChange: (filter: StatusFilter) => void;
+  onOpen: (requestId: string) => void;
 };
 
 type Loaded = {
@@ -19,7 +20,7 @@ type Loaded = {
   error: string | null;
 };
 
-export default function RequestList({ filter, onFilterChange }: Props) {
+export default function RequestList({ filter, onFilterChange, onOpen }: Props) {
   const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
 
@@ -83,13 +84,15 @@ export default function RequestList({ filter, onFilterChange }: Props) {
       {!loading && loaded.requests && loaded.requests.length > 0 && (
         <ul className="request-list">
           {loaded.requests.map((request) => (
-            <li key={request.id} className="request-item">
-              <div className="request-meta">
-                <span className="category">{CATEGORY_LABELS[request.category]}</span>
-                <StatusBadge status={request.status} />
-                <time dateTime={request.created_at}>{formatDate(request.created_at)}</time>
-              </div>
-              <p className="preview">{preview(request.text)}</p>
+            <li key={request.id}>
+              <button type="button" className="request-item" onClick={() => onOpen(request.id)}>
+                <span className="request-meta">
+                  <span className="category">{CATEGORY_LABELS[request.category]}</span>
+                  <StatusBadge status={request.status} />
+                  <time dateTime={request.created_at}>{formatDate(request.created_at)}</time>
+                </span>
+                <span className="preview">{preview(request.text)}</span>
+              </button>
             </li>
           ))}
         </ul>

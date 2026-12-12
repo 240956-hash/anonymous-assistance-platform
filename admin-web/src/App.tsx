@@ -1,22 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import LoginScreen from './components/LoginScreen';
-import RequestList, { type StatusFilter } from './components/RequestList';
+import Workspace from './components/Workspace';
 import { currentUserId, loadSpecialist, onSessionEnded, signOut, type Specialist } from './lib/auth';
 import { errorText } from './lib/errors';
-import { ROLE_LABELS } from './lib/labels';
 
 type AuthState =
   | { kind: 'loading' }
   | { kind: 'signedOut'; notice: string | null }
   | { kind: 'checkFailed'; message: string }
-  | { kind: 'ready'; userId: string; specialist: Specialist };
+  | { kind: 'ready'; specialist: Specialist };
 
 const NO_ACCESS = 'Нет доступа. Этот кабинет открыт только для специалистов платформы.';
 
 export default function App() {
   const [auth, setAuth] = useState<AuthState>({ kind: 'loading' });
-  const [filter, setFilter] = useState<StatusFilter>('all');
   // Set while this tab signs out itself, so that the end of the session is
   // not reported as unexpected.
   const signingOut = useRef(false);
@@ -39,7 +37,7 @@ export default function App() {
       try {
         const specialist = await loadSpecialist(userId);
         if (specialist) {
-          setAuth({ kind: 'ready', userId, specialist });
+          setAuth({ kind: 'ready', specialist });
         } else {
           await endSession(NO_ACCESS);
         }
@@ -110,24 +108,5 @@ export default function App() {
     );
   }
 
-  const { specialist } = auth;
-
-  return (
-    <div className="app">
-      <header className="topbar">
-        <div className="topbar-inner">
-          <span className="brand">Кабинет специалиста</span>
-          <span className="who">
-            {specialist.displayName} · {ROLE_LABELS[specialist.role]}
-          </span>
-          <button type="button" className="button" onClick={() => void endSession(null)}>
-            Выйти
-          </button>
-        </div>
-      </header>
-      <main className="page">
-        <RequestList filter={filter} onFilterChange={setFilter} />
-      </main>
-    </div>
-  );
+  return <Workspace specialist={auth.specialist} onSignOut={() => void endSession(null)} />;
 }

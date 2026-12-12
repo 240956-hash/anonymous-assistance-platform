@@ -58,6 +58,12 @@ export default function WelcomeScreen() {
             Для входа не нужны имя, телефон или почта. Вы получите ID и секретную фразу из 6 слов:
             по ним можно войти с другого телефона.
           </Text>
+          {/* Threat model P8: the download leaves traces on the phone. */}
+          <View style={styles.note}>
+            <Text style={styles.noteText}>
+              Удалите установочный файл и страницу загрузки из истории браузера.
+            </Text>
+          </View>
         </View>
         <View style={styles.actions}>
           {failed ? (
@@ -104,6 +110,17 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     textAlign: 'center',
     color: colors.muted,
+  },
+  note: {
+    padding: 16,
+    borderRadius: 16,
+    backgroundColor: colors.surface,
+  },
+  noteText: {
+    fontSize: 16,
+    lineHeight: 22,
+    textAlign: 'center',
+    color: colors.text,
   },
   actions: {
     gap: 12,

@@ -1,0 +1,155 @@
+import logging
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from app import auth, llm, main, retrieval
+from app.retrieval import Article
+
+QUESTION = "Какой штраф за побои в семье?"
+ARTICLE = Article("КоАП РК", "73", "Семейно-бытовые отношения", "Текст.",
+                  "https://adilet.zan.kz/rus/docs/K1400000235", "2026-01-01", 0.9)
+
+
+@pytest.fixture
+def calls():
+    return {"groq": 0, "messages": None}
+
+
+@pytest.fixture
+def client(monkeypatch, calls):
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_SECRET_KEY", "test-secret")
+    monkeypatch.setenv("GROQ_API_KEY", "test-groq")
+    monkeypatch.setenv("RATE_LIMIT", "3")
+
+    async def fake_user(http, settings, token):
+        if token != "good":
+            raise auth.AuthError
+        return "user-1"
+
+    async def fake_find(http, settings, question):
+        return [ARTICLE]
+
+    async def fake_groq(http, settings, messages):
+        calls["groq"] += 1
+        calls["messages"] = messages
+        return "Штраф по ст. 73 КоАП РК."
+
+    monkeypatch.setattr(auth, "user_id_from_token", fake_user)
+    monkeypatch.setattr(retrieval, "find_articles", fake_find)
+    monkeypatch.setattr(llm, "ask_groq", fake_groq)
+    with TestClient(main.app) as c:
+        yield c
+
+
+def ask(client, question=QUESTION, token="good"):
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    return client.post("/ask", json={"question": question}, headers=headers)
+
+
+def test_health(client):
+    assert client.get("/health").json() == {"status": "ok"}
+
+
+def test_without_token_is_401(client):
+    assert ask(client, token=None).status_code == 401
+
+
+def test_bad_token_is_401(client):
+    assert ask(client, token="expired").status_code == 401
+
+
+def test_answer_has_articles_and_disclaimer(client, calls):
+    body = ask(client).json()
+    assert body["answer"] == "Штраф по ст. 73 КоАП РК."
+    assert body["articles"][0]["article"] == "73"
+    assert body["articles"][0]["url"].startswith("https://adilet.zan.kz/")
+    assert body["disclaimer"] == "Не является юридической консультацией."
+    assert body["sos"] is False
+
+
+def test_groq_gets_no_user_data(client, calls):
+    ask(client)
+    sent = str(calls["messages"])
+    assert "user-1" not in sent and "good" not in sent
+
+
+def test_threat_sets_sos(client):
+    assert ask(client, "Он сказал, что убьет меня").json()["sos"] is True
+
+
+def test_too_long_question_is_413(client, calls):
+    response = ask(client, "а" * 1001)
+    assert response.status_code == 413
+    assert calls["groq"] == 0
+
+
+def test_huge_body_is_413(client):
+    response = client.post("/ask", content=b"x" * 20_000,
+                           headers={"Authorization": "Bearer good", "Content-Type": "application/json"})
+    assert response.status_code == 413
+
+
+def test_empty_question_is_422(client):
+    assert ask(client, "   ").status_code == 422
+
+
+def test_rate_limit_is_429(client):
+    statuses = [ask(client).status_code for _ in range(4)]
+    assert statuses == [200, 200, 200, 429]
+
+
+def test_rate_limit_still_reports_sos(client):
+    for _ in range(3):
+        ask(client)
+    response = ask(client, "он душит меня")
+    assert response.status_code == 429 and response.json()["sos"] is True
+
+
+def test_no_articles_means_no_groq_call(client, calls, monkeypatch):
+    async def nothing(http, settings, question):
+        return []
+
+    monkeypatch.setattr(retrieval, "find_articles", nothing)
+    body = ask(client).json()
+    assert calls["groq"] == 0
+    assert body["articles"] == [] and "юристу" in body["answer"]
+
+
+def test_groq_down_is_503_with_sos(client, monkeypatch):
+    async def down(http, settings, messages):
+        raise llm.LlmError("timeout")
+
+    monkeypatch.setattr(llm, "ask_groq", down)
+    response = ask(client, "он угрожает ножом")
+    assert response.status_code == 503 and response.json()["sos"] is True
+
+
+def test_auth_server_down_is_503(client, monkeypatch):
+    async def down(http, settings, token):
+        raise httpx.ConnectError("down")
+
+    monkeypatch.setattr(auth, "user_id_from_token", down)
+    assert ask(client).status_code == 503
+
+
+def test_logs_do_not_contain_texts(client, caplog):
+    with caplog.at_level(logging.DEBUG):
+        ask(client)
+    logged = caplog.text
+    assert QUESTION not in logged and "Штраф" not in logged
+    assert "POST /ask 200" in logged
+
+
+def test_invalid_body_does_not_echo_input(client):
+    response = client.post("/ask", json={"q": "секрет"}, headers={"Authorization": "Bearer good"})
+    assert response.status_code == 422 and "секрет" not in response.text
+
+
+def test_bearer_token_parsing():
+    assert auth.bearer_token("Bearer abc") == "abc"
+    for bad in (None, "", "Basic abc", "Bearer "):
+        with pytest.raises(auth.AuthError):
+            auth.bearer_token(bad)

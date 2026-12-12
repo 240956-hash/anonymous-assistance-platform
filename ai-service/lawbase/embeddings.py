@@ -7,6 +7,7 @@ for questions and «passage: » for law texts.
 
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 
 from fastembed import TextEmbedding
@@ -26,7 +27,10 @@ def _model() -> TextEmbedding:
         dim=DIMENSIONS,
         model_file="onnx/model.onnx",
     )
-    return TextEmbedding(MODEL)
+    # MODEL_CACHE_DIR keeps the model inside the deploy on Render, so it is
+    # downloaded at build time, not on the first question. One thread keeps
+    # memory within the 512 MB plan.
+    return TextEmbedding(MODEL, cache_dir=os.environ.get("MODEL_CACHE_DIR"), threads=1)
 
 
 def embed_passages(texts: list[str]) -> list[list[float]]:

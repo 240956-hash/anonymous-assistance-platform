@@ -113,7 +113,7 @@ function isoTimestamp(value: string): string {
 
 type RequestEvents = {
   onMessage: (message: ChatMessage) => void;
-  onStatus: (change: Pick<AssistanceRequest, 'status' | 'closed_at'>) => void;
+  onStatus: (change: StatusChange) => void;
   // True once subscribed, false when the connection is lost. After a
   // reconnect the caller reloads, to pick up what was missed.
   onLive: (live: boolean) => void;
@@ -162,4 +162,25 @@ export function subscribeToRequest(requestId: string, events: RequestEvents): ()
   return () => {
     void supabase.removeChannel(channel);
   };
+}
+
+export type StatusChange = Pick<AssistanceRequest, 'status' | 'closed_at'>;
+
+// The specialist sets only these two statuses. The server sets «answered»
+// after a reply and «in progress» again after a new user message, and
+// rejects every other transition (a closed request stays closed).
+export async function changeStatus(requestId: string, status: 'in_progress' | 'closed'): Promise<StatusChange> {
+  const { data, error } = await supabase
+    .from('requests')
+    .update({ status })
+    .eq('id', requestId)
+    .select('status, closed_at')
+    .maybeSingle();
+  if (error) {
+    throw dbError(error, 'Не удалось изменить статус. Попробуйте ещё раз.');
+  }
+  if (!data) {
+    throw new AppError('Обращение недоступно: возможно, оно передано другому специалисту.', 'forbidden');
+  }
+  return data as StatusChange;
 }

@@ -299,6 +299,14 @@ textarea:focus-visible {
   margin-bottom: 20px;
 }
 
+.status-actions {
+  margin-top: 16px;
+}
+
+.status-error {
+  margin: 12px 0 0;
+}
+
 .request-head h1 {
   margin: 0;
   font-size: 1.1rem;

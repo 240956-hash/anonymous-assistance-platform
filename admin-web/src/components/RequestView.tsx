@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 
 import { AppError, errorText } from '../lib/errors';
-import { CATEGORY_LABELS, formatDate } from '../lib/labels';
+import { CATEGORY_LABELS, formatDate, STATUS_LABELS } from '../lib/labels';
 import {
+  changeStatus,
   getRequest,
   listMessages,
   mergeMessages,
@@ -43,6 +44,8 @@ export default function RequestView({ requestId, onBack }: Props) {
   // The message not yet confirmed by the server: its text and client ID. A
   // retry of the same text reuses the ID; an edited text is a new message.
   const [pending, setPending] = useState<{ text: string; clientId: string } | null>(null);
+  const [statusBusy, setStatusBusy] = useState(false);
+  const [statusError, setStatusError] = useState<string | null>(null);
   // Guards against a second send before the first one re-renders the button.
   const inFlight = useRef(false);
   const mounted = useRef(false);
@@ -140,6 +143,45 @@ export default function RequestView({ requestId, onBack }: Props) {
     }
   }
 
+  async function setStatus(target: 'in_progress' | 'closed') {
+    if (!request || statusBusy) {
+      return;
+    }
+    if (
+      target === 'closed' &&
+      !window.confirm('Закрыть обращение? Закрытое обращение нельзя открыть снова, ответить в нём будет нельзя.')
+    ) {
+      return;
+    }
+    setStatusBusy(true);
+    setStatusError(null);
+    try {
+      const change = await changeStatus(request.id, target);
+      setLoaded((current) =>
+        current.kind === 'ready' ? { kind: 'ready', request: { ...current.request, ...change } } : current,
+      );
+    } catch (error) {
+      if (error instanceof AppError && error.kind === 'transition') {
+        // The status changed elsewhere, for example the user closed the
+        // request. Show the current one and say why the action failed.
+        const fresh = await getRequest(request.id).catch(() => null);
+        if (fresh) {
+          setLoaded({ kind: 'ready', request: fresh });
+        }
+        if (fresh?.status !== target) {
+          setStatusError(
+            `Нельзя перевести обращение в статус «${STATUS_LABELS[target]}»: ` +
+              (fresh ? `сейчас у него статус «${STATUS_LABELS[fresh.status]}».` : 'статус уже изменился.'),
+          );
+        }
+      } else {
+        setStatusError(errorText(error, 'Не удалось изменить статус. Попробуйте ещё раз.'));
+      }
+    } finally {
+      setStatusBusy(false);
+    }
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
@@ -181,6 +223,33 @@ export default function RequestView({ requestId, onBack }: Props) {
               <time dateTime={request.created_at}>{formatDate(request.created_at)}</time>
             </div>
             <p className="request-text">{request.text}</p>
+            {!closed && (
+              <div className="actions status-actions">
+                {request.status === 'new' && (
+                  <button
+                    type="button"
+                    className="button primary"
+                    onClick={() => void setStatus('in_progress')}
+                    disabled={statusBusy}
+                  >
+                    Взять в работу
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="button danger"
+                  onClick={() => void setStatus('closed')}
+                  disabled={statusBusy}
+                >
+                  Закрыть
+                </button>
+              </div>
+            )}
+            {statusError && (
+              <p className="alert status-error" role="alert">
+                {statusError}
+              </p>
+            )}
           </div>
 
           <h2>Переписка</h2>

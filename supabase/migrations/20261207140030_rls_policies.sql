@@ -118,5 +118,12 @@ create policy audit_events_select_admin on public.audit_events
 revoke insert, update, delete on public.audit_events from authenticated;
 
 -- 9. Supabase's own event-trigger function must not be callable through the
--- API (Security Advisor warning).
-revoke execute on function public.rls_auto_enable() from public, anon, authenticated;
+-- API (Security Advisor warning). Only the hosted project has this function;
+-- a local database started by the Supabase CLI does not.
+do $$
+begin
+  if to_regprocedure('public.rls_auto_enable()') is not null then
+    revoke execute on function public.rls_auto_enable() from public, anon, authenticated;
+  end if;
+end
+$$;

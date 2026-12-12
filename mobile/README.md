@@ -46,6 +46,11 @@ lawyer service running on your computer, set
 Checks before a pull request:
 
 ```sh
+npm run lint
 npx tsc --noEmit
+npm test
 npx expo export --platform android
 ```
+
+`npm test` runs the Jest unit tests in `__tests__/` (calculator, secret
+phrase, calculator code). They mock the native modules and use no network.

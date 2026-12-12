@@ -1,0 +1,74 @@
+# Integration checks against the live Supabase project (AAP-53). They create
+# anonymous test accounts and sign in as the test specialists, so they run
+# only by hand: Actions → Integration checks → Run workflow.
+# Secrets are passed as environment variables, never as arguments, and
+# GitHub masks them in the log. The scripts print only check results:
+# phrases, passwords and message texts are never printed.
+name: Integration checks
+
+on:
+  workflow_dispatch:
+    inputs:
+      check:
+        description: Which check to run
+        type: choice
+        default: all
+        options:
+          - all
+          - auth
+          - chat
+          - deletion
+          - specialist
+
+permissions:
+  contents: read
+
+# One run at a time, so two runs do not hit the sign-in rate limits together.
+concurrency:
+  group: integration
+  cancel-in-progress: false
+
+jobs:
+  live-supabase:
+    name: live Supabase
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: mobile/.nvmrc
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Each check runs even if an earlier one failed; the job fails if any did.
+      - name: Anonymous sign-in and recovery (AAP-41)
+        if: ${{ !cancelled() && (inputs.check == 'all' || inputs.check == 'auth') }}
+        run: node scripts/check-auth.mjs
+
+      - name: Requests, chat and Realtime (AAP-43)
+        if: ${{ !cancelled() && (inputs.check == 'all' || inputs.check == 'chat') }}
+        run: node scripts/check-chat.mjs
+
+      - name: Request and account deletion (AAP-47)
+        if: ${{ !cancelled() && (inputs.check == 'all' || inputs.check == 'deletion') }}
+        run: node scripts/check-deletion.mjs
+
+      - name: Specialist side (AAP-44)
+        if: ${{ !cancelled() && (inputs.check == 'all' || inputs.check == 'specialist') }}
+        env:
+          LAWYER_PASSWORD: ${{ secrets.TEST_LAWYER_PASSWORD }}
+          PSYCH_PASSWORD: ${{ secrets.TEST_PSYCHOLOGIST_PASSWORD }}
+        run: node scripts/check-specialist.mjs

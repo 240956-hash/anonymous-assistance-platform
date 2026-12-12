@@ -1,0 +1,106 @@
+# Checks for every pull request to main and every push to main (AAP-53).
+# No job uses secrets or the live Supabase project. The job names (mobile,
+# ai-service, migrations) are the status checks required before a merge.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  mobile:
+    name: mobile
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: mobile/.nvmrc
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type check
+        run: npx tsc --noEmit
+
+      - name: Unit tests
+        run: npm test -- --ci
+
+  ai-service:
+    name: ai-service
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ai-service
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: ai-service/requirements-test.txt
+
+      # Only pytest: the tests do not use fastembed, its model or Supabase.
+      - name: Install test dependencies
+        run: pip install -r requirements-test.txt
+
+      - name: Unit tests
+        run: python -m pytest -q tests
+
+  migrations:
+    name: migrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 3.5.0
+
+      # Starts only the local Postgres container and applies every file in
+      # supabase/migrations to an empty database. A failing migration fails
+      # this step.
+      - name: Apply migrations to an empty local database
+        run: supabase db start
+
+      # The CLI skips files whose names do not start with a version, so the
+      # applied versions are compared with the files.
+      - name: Check that every migration was applied
+        env:
+          DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+        run: |
+          files=$(for f in supabase/migrations/*.sql; do n=$(basename "$f"); echo "${n%%_*}"; done | sort)
+          applied=$(psql "$DB_URL" -tAc 'select version from supabase_migrations.schema_migrations' | sort)
+          echo "Applied $(echo "$applied" | grep -c .) of $(echo "$files" | grep -c .) migrations"
+          if [ "$files" != "$applied" ]; then
+            diff <(echo "$files") <(echo "$applied") || true
+            exit 1
+          fi

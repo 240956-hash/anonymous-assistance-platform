@@ -87,13 +87,24 @@ What changed against the first draft of this list:
 
 ## Control questions (AAP-45)
 
-After the texts are loaded, five questions with the expected article go into
-`control_questions.json` (a list of `{"question", "law_name", "article"}`), and
-`python -m scripts.search_check` must find each expected article in the first
-5 results. Draft questions:
+`control_questions.json` holds 13 questions written the way a user of the app
+would ask, each with the articles that should answer it:
 
-1. Муж ударил меня один раз, что ему за это будет?
-2. Что такое защитное предписание и сколько оно действует?
-3. Муж годами избивает меня, это уголовное преступление?
-4. Как взыскать алименты на ребёнка?
-5. Муж угрожает меня убить, куда обращаться и что ему грозит?
+```
+{"question": "...", "expected": [{"law_name": "...", "article": "109-1"}]}
+```
+
+A case passes when one of the expected articles is in the first 5 results.
+Some questions list two articles because either one answers them; for
+example, beatings over years fall under 109-1 (побои, неоднократно) or 110
+(истязание): the Criminal Code has no separate article on systematic beatings.
+
+From `ai-service/`, after `python -m scripts.ingest_laws`:
+
+```
+python -m scripts.search_check
+```
+
+These questions only check the search. The 30 questions for judging the AI
+lawyer's answers are a separate set (AAP-59) and are not used to tune the
+prompt.

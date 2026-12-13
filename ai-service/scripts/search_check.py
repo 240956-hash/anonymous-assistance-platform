@@ -1,8 +1,9 @@
 """Check the law search on control questions (AAP-45).
 
 Run from ai-service/:  python -m scripts.search_check
-For each question in data/control_questions.json the expected article must be
-among the first 5 results.
+For each question in data/control_questions.json one of the expected articles
+must be among the first 5 results. Each case is
+{"question": ..., "expected": [{"law_name": ..., "article": ...}, ...]}.
 """
 
 from __future__ import annotations
@@ -26,11 +27,13 @@ def main() -> None:
     for case in cases:
         rows = db.rpc("match_law_chunks", {"query_embedding": embed_query(case["question"]), "match_count": 5}).execute().data
         found = [(r["law_name"], r["article"]) for r in rows]
-        ok = (case["law_name"], case["article"]) in found
+        expected = [(e["law_name"], e["article"]) for e in case["expected"]]
+        places = [found.index(e) + 1 for e in expected if e in found]
+        ok = bool(places)
         passed += ok
-        place = found.index((case["law_name"], case["article"])) + 1 if ok else None
-        print(f"{'PASS' if ok else 'FAIL'}  {case['question']}  -> expected article {case['article']}"
-              + (f", place {place}" if ok else f", got {[a for _, a in found]}"))
+        wanted = ", ".join(a for _, a in expected)
+        print(f"{'PASS' if ok else 'FAIL'}  {case['question']}  -> expected article {wanted}"
+              + (f", place {min(places)}" if ok else f", got {[a for _, a in found]}"))
     print(f"\n{passed} of {len(cases)} passed.")
     raise SystemExit(0 if passed == len(cases) else 1)
 

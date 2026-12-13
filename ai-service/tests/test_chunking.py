@@ -48,7 +48,7 @@ def test_rejects_duplicate_article():
         parse_law(SAMPLE + "Статья 2. Ещё раз\nТекст.\n")
 
 
-def test_passage_names_the_law_and_article():
+def test_passage_is_title_and_text():
     raw = (
         "# law: Уголовный кодекс Республики Казахстан\n"
         "# url: https://adilet.zan.kz/rus/docs/K1400000226\n"
@@ -57,5 +57,4 @@ def test_passage_names_the_law_and_article():
         "1. Нанесение побоев.\n"
     )
     (article,) = parse_law(raw)
-    assert article.passage.startswith("Уголовный кодекс Республики Казахстан. Статья 109-1. Побои\n")
-    assert article.passage.endswith("1. Нанесение побоев.")
+    assert article.passage == "Побои\n1. Нанесение побоев."

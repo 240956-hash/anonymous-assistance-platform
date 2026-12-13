@@ -35,9 +35,11 @@ class Article:
 
     @property
     def passage(self) -> str:
-        """Text the vector is computed from. The law name and article number
-        tell the model which code the article belongs to (AAP-45)."""
-        return f"{self.law_name}. Статья {self.article}. {self.title}\n{self.text}"
+        """Text the vector is computed from. Adding the law name and article
+        number here made the search worse (7 of 13 control questions instead
+        of 8): questions about marriage were pulled towards every article of
+        the marriage code. So the passage is only the title and the text."""
+        return f"{self.title}\n{self.text}"
 
     @property
     def content_hash(self) -> str:

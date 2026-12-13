@@ -34,6 +34,12 @@ class Article:
     text: str
 
     @property
+    def passage(self) -> str:
+        """Text the vector is computed from. The law name and article number
+        tell the model which code the article belongs to (AAP-45)."""
+        return f"{self.law_name}. Статья {self.article}. {self.title}\n{self.text}"
+
+    @property
     def content_hash(self) -> str:
         key = "\n".join([self.law_name, self.article, self.edition_date.isoformat(), self.title, self.text])
         return hashlib.sha256(key.encode("utf-8")).hexdigest()

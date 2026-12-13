@@ -1,6 +1,8 @@
 """Load the laws from ai-service/data into law_chunks (AAP-45).
 
-Run from ai-service/:  python -m scripts.ingest_laws
+Run from ai-service/:  python -m scripts.ingest_laws [--all]
+--all recomputes the vectors of every article, for example after a change in
+how the passage text is built or in the embedding model.
 Running it again changes nothing for articles that did not change: rows are
 matched by law and article, and vectors are computed only for new or changed
 text. Articles that disappeared from a law file are removed.
@@ -8,6 +10,7 @@ text. Articles that disappeared from a law file are removed.
 
 from __future__ import annotations
 
+import argparse
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -21,6 +24,9 @@ BATCH = 32
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Load law texts into law_chunks.")
+    parser.add_argument("--all", action="store_true", help="recompute vectors for every article")
+    args = parser.parse_args()
     load_dotenv()
     articles = load_laws(DATA)
     if not articles:
@@ -31,11 +37,11 @@ def main() -> None:
         (row["law_name"], row["article"]): row["content_hash"]
         for row in db.table("law_chunks").select("law_name, article, content_hash").execute().data
     }
-    changed = [a for a in articles if existing.get((a.law_name, a.article)) != a.content_hash]
+    changed = [a for a in articles if args.all or existing.get((a.law_name, a.article)) != a.content_hash]
 
     for i in range(0, len(changed), BATCH):
         batch = changed[i : i + BATCH]
-        vectors = embed_passages([f"{a.title}\n{a.text}" for a in batch])
+        vectors = embed_passages([a.passage for a in batch])
         rows = [
             {
                 "law_name": a.law_name,

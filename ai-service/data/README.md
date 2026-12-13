@@ -54,7 +54,7 @@ article, add its number to `LAWS` and run the script again.
 | File | Law | Code on adilet | Edition | Articles |
 |---|---|---|---|---|
 | `law_on_offence_prevention.txt` | Закон РК от 30.12.2025 № 245-VIII «О профилактике правонарушений» | Z2500000245 | 2026-09-01 | 1, 10, 11, 37, 48, 51, 52, 60, 61, 69, 71, 72 |
-| `criminal_code.txt` | Уголовный кодекс РК | K1400000226 | 2026-08-20 | 106, 107, 108-1, 109-1, 110, 115, 115-1, 120, 121, 125, 126 |
+| `criminal_code.txt` | Уголовный кодекс РК | K1400000226 | 2026-08-20 | 106, 107, 108-1, 109-1, 110, 115, 115-1, 120, 121, 125, 125-1, 126 |
 | `administrative_offences_code.txt` | Кодекс РК об административных правонарушениях | K1400000235 | 2026-08-20 | 54, 73, 461, 669 |
 | `marriage_and_family_code.txt` | Кодекс РК «О браке (супружестве) и семье» | K1100000518 | 2026-08-25 | 16–24, 75–81, 138–144, 147–150, 163, 164, 169, 171 |
 
@@ -72,8 +72,8 @@ What changed against the first draft of this list:
 - Уголовный кодекс РК: articles 108 and 109 were excluded in 2017. Light harm
   to health and beatings are articles 108-1 and 109-1, added in 2024. There is
   no separate article on systematic beatings: repeated beatings are point 7)
-  of part 2 of article 109-1 («неоднократно»). Stalking is article 115-1,
-  added in 2025.
+  of part 2 of article 109-1 («неоднократно»). Stalking (115-1) and forced
+  marriage (125-1) were added in 2025.
 - Кодекс РК об административных правонарушениях: articles 73-1 and 73-2 were
   excluded in 2024; light harm to health and beatings are now offences under
   УК 108-1 and 109-1. Breaking a protective order is article 461, breaking the

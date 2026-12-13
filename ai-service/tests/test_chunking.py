@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from lawbase.chunking import parse_law
+from lawbase.chunking import parse_law, split_parts
 
 SAMPLE = """# law: Тестовый закон
 # url: https://adilet.zan.kz/rus/docs/Z0000000
@@ -48,13 +48,36 @@ def test_rejects_duplicate_article():
         parse_law(SAMPLE + "Статья 2. Ещё раз\nТекст.\n")
 
 
-def test_passage_is_title_and_text():
-    raw = (
-        "# law: Уголовный кодекс Республики Казахстан\n"
-        "# url: https://adilet.zan.kz/rus/docs/K1400000226\n"
-        "# edition: 2026-08-20\n"
-        "Статья 109-1. Побои\n"
-        "1. Нанесение побоев.\n"
-    )
-    (article,) = parse_law(raw)
-    assert article.passage == "Побои\n1. Нанесение побоев."
+RAW_109_1 = (
+    "# law: Уголовный кодекс Республики Казахстан\n"
+    "# url: https://adilet.zan.kz/rus/docs/K1400000226\n"
+    "# edition: 2026-08-20\n"
+    "Статья 109-1. Побои\n"
+    "1. Нанесение побоев.\n"
+)
+
+
+def test_short_article_is_one_part_with_title():
+    (article,) = parse_law(RAW_109_1)
+    (part,) = article.parts()
+    assert part.number == 1
+    assert part.passage == "Побои\n1. Нанесение побоев."
+
+
+def test_long_text_is_split_by_whole_paragraphs():
+    paragraphs = [f"{i}. " + "слово " * 30 for i in range(1, 11)]
+    parts = split_parts("\n".join(paragraphs), max_chars=400)
+    assert len(parts) > 1
+    assert all(len(p) <= 400 for p in parts)
+    assert "\n".join(parts).split("\n") == paragraphs
+
+
+def test_paragraph_longer_than_limit_is_kept_whole():
+    long_paragraph = "а" * 50
+    assert split_parts("начало\n" + long_paragraph + "\nконец", max_chars=20) == ["начало", long_paragraph, "конец"]
+
+
+def test_part_hash_changes_with_text():
+    (article,) = parse_law(RAW_109_1)
+    (article2,) = parse_law(RAW_109_1.replace("побоев.", "побоев!"))
+    assert article.parts()[0].content_hash != article2.parts()[0].content_hash

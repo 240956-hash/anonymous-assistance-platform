@@ -1,10 +1,11 @@
 """Load the laws from ai-service/data into law_chunks (AAP-45).
 
 Run from ai-service/:  python -m scripts.ingest_laws [--all]
+Long articles are stored as several parts (lawbase.chunking.split_parts).
 --all recomputes the vectors of every article, for example after a change in
 how the passage text is built or in the embedding model.
 Running it again changes nothing for articles that did not change: rows are
-matched by law and article, and vectors are computed only for new or changed
+matched by law, article and part, and vectors are computed only for new or changed
 text. Articles that disappeared from a law file are removed.
 """
 
@@ -33,36 +34,42 @@ def main() -> None:
         raise SystemExit(f"No articles found in {DATA}")
     db = client()
 
+    parts = [part for article in articles for part in article.parts()]
+
     existing = {
-        (row["law_name"], row["article"]): row["content_hash"]
-        for row in db.table("law_chunks").select("law_name, article, content_hash").execute().data
+        (row["law_name"], row["article"], row["part"]): row["content_hash"]
+        for row in db.table("law_chunks").select("law_name, article, part, content_hash").execute().data
     }
-    changed = [a for a in articles if args.all or existing.get((a.law_name, a.article)) != a.content_hash]
+    changed = [
+        p for p in parts
+        if args.all or existing.get((p.article.law_name, p.article.article, p.number)) != p.content_hash
+    ]
 
     for i in range(0, len(changed), BATCH):
         batch = changed[i : i + BATCH]
-        vectors = embed_passages([a.passage for a in batch])
+        vectors = embed_passages([p.passage for p in batch])
         rows = [
             {
-                "law_name": a.law_name,
-                "law_url": a.law_url,
-                "edition_date": a.edition_date.isoformat(),
-                "article": a.article,
-                "title": a.title,
-                "text": a.text,
-                "content_hash": a.content_hash,
+                "law_name": p.article.law_name,
+                "law_url": p.article.law_url,
+                "edition_date": p.article.edition_date.isoformat(),
+                "article": p.article.article,
+                "part": p.number,
+                "title": p.article.title,
+                "text": p.text,
+                "content_hash": p.content_hash,
                 "embedding": vector,
             }
-            for a, vector in zip(batch, vectors)
+            for p, vector in zip(batch, vectors)
         ]
-        db.table("law_chunks").upsert(rows, on_conflict="law_name,article").execute()
+        db.table("law_chunks").upsert(rows, on_conflict="law_name,article,part").execute()
 
-    current = {(a.law_name, a.article) for a in articles}
+    current = {(p.article.law_name, p.article.article, p.number) for p in parts}
     removed = [key for key in existing if key not in current]
-    for law_name, article in removed:
-        db.table("law_chunks").delete().eq("law_name", law_name).eq("article", article).execute()
+    for law_name, article, number in removed:
+        db.table("law_chunks").delete().eq("law_name", law_name).eq("article", article).eq("part", number).execute()
 
-    print(f"Articles: {len(articles)}, added or changed: {len(changed)}, removed: {len(removed)}")
+    print(f"Articles: {len(articles)}, parts: {len(parts)}, added or changed: {len(changed)}, removed: {len(removed)}")
 
 
 if __name__ == "__main__":

@@ -105,6 +105,27 @@ From `ai-service/`, after `python -m scripts.ingest_laws`:
 python -m scripts.search_check
 ```
 
+### Results
+
+Each step was measured on the same 13 questions (`search_check`, expected
+article in the first 5 results):
+
+| Step | Passed |
+|---|---|
+| One vector per article (title and text), full e5-small model | 8 of 13 |
+| Law name and article number added to the passage | 7 of 13, reverted |
+| Long articles split into parts of whole paragraphs, up to 1000 characters | 9 of 13 |
+| Same, with the 8-bit quantized model (118 MB instead of 470 MB) | 9 of 13 |
+
+Still failing: beatings over years (109-1, 110), stalking (115-1), a court
+ban on living together (КоАП 54, Закон 61), forced marriage (125-1). In all
+four the user's words and the law's words differ («следит», «заставляют
+выйти замуж» against «сталкинг», «принуждение к вступлению в брак»). A word
+search in Postgres (`to_tsvector('russian', ...)`) did not find the expected
+article for any of them, so a hybrid search was not added. The next step is
+on the AI lawyer side (AAP-46): rewrite the user's question into legal terms
+with the LLM before the search, and measure it on the 30 questions of AAP-59.
+
 These questions only check the search. The 30 questions for judging the AI
 lawyer's answers are a separate set (AAP-59) and are not used to tune the
 prompt.

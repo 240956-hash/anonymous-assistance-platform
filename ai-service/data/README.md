@@ -1,12 +1,15 @@
 # Law texts for the AI lawyer
 
-Texts are collected in AAP-57 from the official portal adilet.zan.kz and
-loaded into Supabase by `scripts/ingest_laws.py` (AAP-45).
+Texts are collected in AAP-57 and loaded into Supabase by
+`scripts/ingest_laws.py` (AAP-45). They are taken from the PDF files of the
+Эталонный контрольный банк НПА РК (ЭКБ НПА РК), the official reference bank
+of legal acts, in Russian. The `url` header points to the same document on
+adilet.zan.kz.
 
 ## File format
 
 One `.txt` file per law (UTF-8). The first three lines are the header; the
-text copied from adilet.zan.kz follows, in Russian:
+text of the law follows, in Russian:
 
 ```
 # law: Кодекс Республики Казахстан об административных правонарушениях
@@ -19,31 +22,59 @@ text copied from adilet.zan.kz follows, in Russian:
 - `law`: the law's name, written the same way in every file and in
   `control_questions.json`.
 - `url`: the law's page on adilet.zan.kz (other sites are rejected).
-- `edition`: the date of the edition the text was copied from, as shown on
-  the portal (YYYY-MM-DD).
-- Every article starts on its own line with `Статья N.` (`N` may be `109-1`).
-  Chapter headings may stay; they are not stored. Notes and footnotes such as
-  «Сноска. Внесены изменения...» are better removed.
-- For a code, only the chapters and articles listed below go in the file.
+- `edition`: the date of the edition the text was taken from, as shown in the
+  ЭКБ PDF («Дата редакции»), YYYY-MM-DD.
+- Every article starts on its own line with `Статья N.` (`N` may be `109-1`),
+  then one paragraph per line. Chapter headings may stay; they are not stored.
+  Footnotes («Сноска. ...») are removed.
+- Only the articles listed below go in the file.
 
-## What to collect (draft for AAP-57, to agree between Danial and Aktoty)
+## How the texts were extracted
 
-Check every article number on the portal: the rules on domestic violence were
-changed in 2024, and some articles were added or renumbered.
+1. Download the Russian PDF of the document from ЭКБ НПА РК.
+2. Convert it with `pdftotext -layout` (poppler).
+3. Remove the header repeated on every page («Редакциялау күні», «Дата
+   редакции», «Эталонный контрольный банк...», the QR-code lines) and the
+   footnotes.
+4. Join the lines of each paragraph (a paragraph starts on an indented line,
+   also across page breaks). A hyphen at the end of a line is kept: it is
+   part of the word, as in «психолого-педагогических».
+5. Keep only the listed articles. The wording of the articles is not changed.
 
-1. Закон РК «О профилактике бытового насилия»: the whole law.
-2. Уголовный кодекс РК: offences against health and freedom that domestic
-   violence cases are charged under: causing serious, moderate and light harm
-   to health (106, 107, 108), beatings (109 and the article on systematic
-   beatings added in 2024), torture (110), threat (115), rape and violent acts
-   of a sexual nature (120, 121), kidnapping (125), unlawful deprivation of
-   liberty (126).
-3. Кодекс РК об административных правонарушениях: unlawful acts in family and
-   household relations (73) and the articles on breaking a protective order
-   and the special requirements set by a court.
-4. Кодекс РК «О браке (супружестве) и семье»: dissolution of marriage,
-   maintenance (alimony) of spouses and children, deprivation and restriction
-   of parental rights.
+## What is collected
+
+| File | Law | Code on adilet | Edition | Articles |
+|---|---|---|---|---|
+| `law_on_offence_prevention.txt` | Закон РК от 30.12.2025 № 245-VIII «О профилактике правонарушений» | Z2500000245 | 2026-09-01 | 1, 10, 11, 37, 48, 51, 52, 60, 61, 69, 71, 72 |
+| `criminal_code.txt` | Уголовный кодекс РК | K1400000226 | 2026-08-20 | 106, 107, 108-1, 109-1, 110, 115, 115-1, 120, 121, 125, 126 |
+| `administrative_offences_code.txt` | Кодекс РК об административных правонарушениях | K1400000235 | 2026-08-20 | 54, 73, 461, 669 |
+| `marriage_and_family_code.txt` | Кодекс РК «О браке (супружестве) и семье» | K1100000518 | 2026-08-25 | 16–24, 75–81, 138–144, 147–150, 163, 164, 169, 171 |
+
+What changed against the first draft of this list:
+
+- Закон РК «О профилактике бытового насилия» (№ 214-IV) lost force on
+  2 March 2026. It was replaced by Закон РК «О профилактике правонарушений»
+  (№ 245-VIII), and only its articles on domestic violence and help to
+  victims are kept: basic terms (1), family support centres and mobile groups
+  (10, 11), organisations that help victims (37), individual prevention
+  measures, an official warning and a ban on approaching the victim (48, 51,
+  52), the protective order (60), special requirements to the offender's
+  behaviour (61), psychological help (69), victimological prevention (71) and
+  domestic violence (72).
+- Уголовный кодекс РК: articles 108 and 109 were excluded in 2017. Light harm
+  to health and beatings are articles 108-1 and 109-1, added in 2024. There is
+  no separate article on systematic beatings: repeated beatings are point 7)
+  of part 2 of article 109-1 («неоднократно»). Stalking is article 115-1,
+  added in 2025.
+- Кодекс РК об административных правонарушениях: articles 73-1 and 73-2 were
+  excluded in 2024; light harm to health and beatings are now offences under
+  УК 108-1 and 109-1. Breaking a protective order is article 461, breaking the
+  special requirements set by a court is part 2 of article 669, and article 54
+  sets out what those requirements are.
+- Кодекс РК «О браке (супружестве) и семье»: dissolution of marriage (16–24),
+  deprivation and restriction of parental rights (75–81), alimony for children
+  (138–144) and for spouses and former spouses (147–150), and collecting
+  alimony through a court (163, 164, 169, 171).
 
 ## Control questions (AAP-45)
 

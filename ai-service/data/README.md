@@ -56,7 +56,7 @@ article, add its number to `LAWS` and run the script again.
 | `law_on_offence_prevention.txt` | Закон РК от 30.12.2025 № 245-VIII «О профилактике правонарушений» | Z2500000245 | 2026-09-01 | 1, 10, 11, 37, 48, 51, 52, 60, 61, 69, 71, 72 |
 | `criminal_code.txt` | Уголовный кодекс РК | K1400000226 | 2026-08-20 | 106, 107, 108-1, 109-1, 110, 115, 115-1, 120, 121, 125, 125-1, 126 |
 | `administrative_offences_code.txt` | Кодекс РК об административных правонарушениях | K1400000235 | 2026-08-20 | 54, 73, 461, 669 |
-| `marriage_and_family_code.txt` | Кодекс РК «О браке (супружестве) и семье» | K1100000518 | 2026-08-25 | 16–24, 75–81, 138–144, 147–150, 163, 164, 169, 171 |
+| `marriage_and_family_code.txt` | Кодекс РК «О браке (супружестве) и семье» | K1100000518 | 2026-08-25 | 16–24, 75–82, 138–144, 147–150, 163, 164, 169, 171 |
 
 What changed against the first draft of this list:
 
@@ -80,9 +80,10 @@ What changed against the first draft of this list:
   special requirements set by a court is part 2 of article 669, and article 54
   sets out what those requirements are.
 - Кодекс РК «О браке (супружестве) и семье»: dissolution of marriage (16–24),
-  deprivation and restriction of parental rights (75–81), alimony for children
-  (138–144) and for spouses and former spouses (147–150), and collecting
-  alimony through a court (163, 164, 169, 171).
+  deprivation and restriction of parental rights (75–81), taking a child away
+  when the child's life or health is under direct threat (82), alimony for
+  children (138–144) and for spouses and former spouses (147–150), and
+  collecting alimony through a court (163, 164, 169, 171).
 
 ## Control questions (AAP-45)
 

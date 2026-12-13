@@ -31,15 +31,23 @@ text of the law follows, in Russian:
 
 ## How the texts were extracted
 
-1. Download the Russian PDF of the document from ЭКБ НПА РК.
-2. Convert it with `pdftotext -layout` (poppler).
-3. Remove the header repeated on every page («Редакциялау күні», «Дата
-   редакции», «Эталонный контрольный банк...», the QR-code lines) and the
-   footnotes.
-4. Join the lines of each paragraph (a paragraph starts on an indented line,
-   also across page breaks). A hyphen at the end of a line is kept: it is
-   part of the word, as in «психолого-педагогических».
-5. Keep only the listed articles. The wording of the articles is not changed.
+`scripts/extract_ezan.py` builds the files from the Russian PDFs of ЭКБ НПА РК.
+The PDFs are not kept in the repository.
+
+1. Download each document from ЭКБ НПА РК as PDF into one folder, named by its
+   code on adilet.zan.kz: `Z2500000245.pdf`, `K1400000226.pdf`,
+   `K1400000235.pdf`, `K1100000518.pdf`.
+2. Install poppler for `pdftotext` (`brew install poppler` or
+   `apt install poppler-utils`).
+3. From `ai-service/`: `python -m scripts.extract_ezan path/to/pdfs`
+
+The script takes the edition date from the page header of the PDF, removes
+that header and the footnotes, and joins the lines of each paragraph. A hyphen
+at the end of a line is kept: it is part of the word, as in
+«психолого-педагогических». It keeps only the articles listed in its `LAWS`
+table and checks every paragraph against a second extraction
+(`pdftotext -raw`), so the wording of the articles is not changed. To add an
+article, add its number to `LAWS` and run the script again.
 
 ## What is collected
 

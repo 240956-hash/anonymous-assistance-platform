@@ -1,3 +1,5 @@
+import { isAuthApiError } from '@supabase/supabase-js';
+
 import { generatePhrase, normalizePhrase } from './phrase';
 import { supabase } from './supabase';
 
@@ -20,12 +22,19 @@ export function formatPublicId(id: string): string {
 // Makes sure the app has a working anonymous session. A stored session can
 // belong to an auth user that no longer exists, for example after the
 // account was recovered on another device. Then the app starts a new one.
+// Without a connection it throws and keeps the stored session.
 export async function ensureSession(): Promise<void> {
   const { data } = await supabase.auth.getSession();
   if (data.session) {
     const { error } = await supabase.auth.getUser();
     if (!error) {
       return;
+    }
+    // Sign out only when the server says the user is gone. A network error
+    // (no internet, airplane mode) must keep the session, or the account
+    // would be lost on this phone.
+    if (!isAuthApiError(error) || error.status < 400 || error.status >= 500) {
+      throw new Error('Could not reach the server');
     }
     await supabase.auth.signOut({ scope: 'local' });
   }

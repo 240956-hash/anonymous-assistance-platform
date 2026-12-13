@@ -1,3 +1,5 @@
 # Only what the unit tests in tests/ need. CI installs this file, not
 # requirements.txt, so fastembed and its model are not downloaded there.
 pytest>=8.0
+fastapi>=0.115
+httpx>=0.27

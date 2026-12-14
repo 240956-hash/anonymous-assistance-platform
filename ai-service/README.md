@@ -14,7 +14,7 @@ in GitHub Secrets only. Question texts must not be written to logs.
 - Table `law_chunks` in Supabase: one row per article with its vector
   (pgvector, 384 numbers). Only this service reads and writes it.
 - Vectors come from `intfloat/multilingual-e5-small`, computed locally with
-  fastembed. No external API; the model (about 0.1 GB) is downloaded once from
+  fastembed (8-bit quantized ONNX, 118 MB). No external API; the model is downloaded once from
   Hugging Face.
 - Law files and their format: `data/README.md`.
 

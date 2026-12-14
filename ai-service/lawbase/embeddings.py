@@ -1,8 +1,10 @@
 """Vectors from multilingual-e5-small, computed locally with fastembed (AAP-45).
 
-No external API: the model (about 0.1 GB, ONNX) is downloaded once from
-Hugging Face and runs on the CPU. e5 models expect the prefixes «query: »
-for questions and «passage: » for law texts.
+No external API: the model is downloaded once from Hugging Face and runs on
+the CPU. It is the 8-bit quantized ONNX export of the same model (Xenova,
+118 MB); the full-precision file is 470 MB and does not leave room in the
+512 MB of the Render plan. e5 models expect the prefixes «query: » for
+questions and «passage: » for law texts.
 """
 
 from __future__ import annotations
@@ -13,7 +15,8 @@ from functools import lru_cache
 from fastembed import TextEmbedding
 from fastembed.common.model_description import ModelSource, PoolingType
 
-MODEL = "intfloat/multilingual-e5-small"
+MODEL = "Xenova/multilingual-e5-small"
+MODEL_FILE = "onnx/model_quantized.onnx"
 DIMENSIONS = 384
 
 
@@ -25,7 +28,7 @@ def _model() -> TextEmbedding:
         normalization=True,
         sources=ModelSource(hf=MODEL),
         dim=DIMENSIONS,
-        model_file="onnx/model.onnx",
+        model_file=MODEL_FILE,
     )
     # MODEL_CACHE_DIR keeps the model inside the deploy on Render, so it is
     # downloaded at build time, not on the first question. One thread keeps

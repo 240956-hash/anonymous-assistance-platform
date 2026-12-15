@@ -34,7 +34,8 @@
     "plugins": [
       ["expo-router", { "sitemap": false }],
       "expo-status-bar",
-      "expo-secure-store"
+      ["expo-secure-store", { "configureAndroidBackup": false }],
+      "./plugins/with-no-backup"
     ],
     "experiments": {
       "typedRoutes": true

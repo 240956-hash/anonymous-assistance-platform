@@ -160,6 +160,63 @@ describe('screen capture', () => {
     expect(captureBlocked()).toBe(true);
   });
 
+  test('a screen outside the platform, such as the first code setup, blocks capture', () => {
+    const end = lock.blockCapture();
+    expect(captureBlocked()).toBe(true);
+    end();
+    // The screen stays until the calculator is drawn.
+    expect(captureBlocked()).toBe(true);
+    jest.advanceTimersByTime(1000);
+    expect(captureBlocked()).toBe(false);
+  });
+
+  test('such a screen keeps capture blocked in the background', () => {
+    const end = lock.blockCapture();
+    setAppState('background');
+    jest.advanceTimersByTime(60_000);
+    expect(captureBlocked()).toBe(true);
+    setAppState('active');
+    jest.advanceTimersByTime(60_000);
+    expect(captureBlocked()).toBe(true);
+    end();
+    jest.advanceTimersByTime(1000);
+    expect(captureBlocked()).toBe(false);
+  });
+
+  test('with the platform open as well, capture is allowed only when both are gone', () => {
+    // The screen ends first.
+    const end = lock.blockCapture();
+    lock.unlock();
+    end();
+    jest.advanceTimersByTime(60_000);
+    expect(captureBlocked()).toBe(true);
+    lock.lock();
+    jest.advanceTimersByTime(1000);
+    expect(captureBlocked()).toBe(false);
+
+    // The platform is locked first.
+    const endAgain = lock.blockCapture();
+    lock.unlock();
+    lock.lock();
+    jest.advanceTimersByTime(60_000);
+    expect(captureBlocked()).toBe(true);
+    endAgain();
+    jest.advanceTimersByTime(1000);
+    expect(captureBlocked()).toBe(false);
+  });
+
+  test('ending a screen twice does not end another one', () => {
+    const endFirst = lock.blockCapture();
+    const endSecond = lock.blockCapture();
+    endFirst();
+    endFirst();
+    jest.advanceTimersByTime(60_000);
+    expect(captureBlocked()).toBe(true);
+    endSecond();
+    jest.advanceTimersByTime(1000);
+    expect(captureBlocked()).toBe(false);
+  });
+
   test('an error on the native side does not keep the platform closed', async () => {
     native.preventScreenCapture.mockRejectedValueOnce(new Error('No activity'));
     lock.unlock();

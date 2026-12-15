@@ -1,3 +1,4 @@
+import { allowScreenCaptureAsync, preventScreenCaptureAsync } from 'expo-screen-capture';
 import { useSyncExternalStore } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 
@@ -10,6 +11,19 @@ let unlocked = false;
 // Updated by AppState; the app starts in the foreground.
 let foreground = true;
 const listeners = new Set<() => void>();
+
+// Screenshots, screen recording and the recent apps preview are blocked
+// while the platform is open: FLAG_SECURE on Android. The calculator alone
+// never blocks them.
+const CAPTURE_KEY = 'platform';
+// After locking, the screen shows the platform until the calculator is
+// drawn: at once after quick exit, but after leaving the app only when it
+// comes back. So capture is allowed again only when the calculator has
+// been in the foreground this long, and no frame of the platform gets into
+// a screen recording.
+const ALLOW_CAPTURE_DELAY_MS = 1000;
+let captureBlocked = false;
+let allowCaptureTimer: ReturnType<typeof setTimeout> | undefined;
 
 export function isUnlocked(): boolean {
   return unlocked;
@@ -46,7 +60,29 @@ function setUnlocked(next: boolean) {
     return;
   }
   unlocked = next;
+  // Before the listeners, so the flag is on before the platform is drawn.
+  updateCapture();
   listeners.forEach((listener) => listener());
+}
+
+function updateCapture() {
+  clearTimeout(allowCaptureTimer);
+  if (unlocked) {
+    setCaptureBlocked(true);
+  } else if (captureBlocked && foreground) {
+    allowCaptureTimer = setTimeout(() => setCaptureBlocked(false), ALLOW_CAPTURE_DELAY_MS);
+  }
+}
+
+function setCaptureBlocked(next: boolean) {
+  if (captureBlocked === next) {
+    return;
+  }
+  captureBlocked = next;
+  const call = next ? preventScreenCaptureAsync(CAPTURE_KEY) : allowScreenCaptureAsync(CAPTURE_KEY);
+  // An error, for example without an activity, does not keep the platform
+  // closed.
+  call.catch(() => {});
 }
 
 // Leaving the app locks the platform: home, recent apps, another app, the
@@ -58,4 +94,5 @@ AppState.addEventListener('change', (state: AppStateStatus) => {
   if (!foreground) {
     lock();
   }
+  updateCapture();
 });

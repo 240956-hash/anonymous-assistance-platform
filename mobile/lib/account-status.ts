@@ -2,8 +2,9 @@ import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import * as SecureStore from 'expo-secure-store';
 import { useSyncExternalStore } from 'react';
 
-import { getAccount, type NewAccount, registerAccount } from './auth';
-import { isUnlocked, onLockChange } from './lock';
+import { deleteAccount, getAccount, type NewAccount, registerAccount } from './auth';
+import { isUnlocked, lock, onLockChange } from './lock';
+import { clearOutbox } from './outbox';
 import { supabase } from './supabase';
 
 // Whether this device has an account (AAP-68). Checked every time the
@@ -126,6 +127,21 @@ export async function confirmNewAccount(): Promise<void> {
 // After recovery.
 export function accountReady(): void {
   setStatus('ready');
+}
+
+// Deletes the account and everything of it on this phone, then locks the
+// platform (AAP-72). The calculator code stays: the next visit by it finds no
+// account and opens the first-run screens. Throws if the server did not
+// delete the account; then nothing changes.
+export async function removeAccount(): Promise<void> {
+  await deleteAccount();
+  try {
+    await SecureStore.deleteItemAsync(NEW_ACCOUNT_KEY);
+  } catch {
+    // Normally deleted long ago, after the confirmation.
+  }
+  await clearOutbox();
+  lock();
 }
 
 // Null when nothing is kept or the stored value cannot be read.

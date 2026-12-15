@@ -61,7 +61,9 @@ export async function createRequest(id: string, category: RequestCategory, text:
     .from('requests')
     .upsert({ id, user_id: userId, category, text }, { onConflict: 'id', ignoreDuplicates: true });
   if (error) {
-    const rejected = error.code !== '' && status >= 400 && status < 500;
+    // An error without a code is not from the database: a lost connection or
+    // a server on the way.
+    const rejected = Boolean(error.code) && status >= 400 && status < 500;
     throw new (rejected ? RejectedError : Error)('Could not create the request');
   }
 }

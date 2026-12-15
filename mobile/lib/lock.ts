@@ -1,5 +1,5 @@
 import { allowScreenCaptureAsync, preventScreenCaptureAsync } from 'expo-screen-capture';
-import { useSyncExternalStore } from 'react';
+import { useLayoutEffect, useSyncExternalStore } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 
 // Whether the platform is open (AAP-66, AAP-67). The flag lives only in
@@ -13,17 +13,20 @@ let foreground = true;
 const listeners = new Set<() => void>();
 
 // Screenshots, screen recording and the recent apps preview are blocked
-// while the platform is open: FLAG_SECURE on Android. The calculator alone
-// never blocks them.
+// while the platform is open, and on the screens outside it that call
+// useBlockCapture(), such as the first code setup: FLAG_SECURE on Android.
+// The calculator alone never blocks them.
 const CAPTURE_KEY = 'platform';
 // After locking, the screen shows the platform until the calculator is
 // drawn: at once after quick exit, but after leaving the app only when it
-// comes back. So capture is allowed again only when the calculator has
-// been in the foreground this long, and no frame of the platform gets into
-// a screen recording.
+// comes back; the same goes for a screen that blocked capture. So capture is
+// allowed again only when the calculator has been in the foreground this
+// long, and no frame of either gets into a screen recording.
 const ALLOW_CAPTURE_DELAY_MS = 1000;
 let captureBlocked = false;
 let allowCaptureTimer: ReturnType<typeof setTimeout> | undefined;
+// Screens outside the platform that block capture now.
+let blockingScreens = 0;
 
 export function isUnlocked(): boolean {
   return unlocked;
@@ -65,9 +68,31 @@ function setUnlocked(next: boolean) {
   listeners.forEach((listener) => listener());
 }
 
+// Blocks capture until the returned function is called. Calling it again
+// does nothing, so it never ends the block of another screen.
+export function blockCapture(): () => void {
+  blockingScreens += 1;
+  updateCapture();
+  let ended = false;
+  return () => {
+    if (ended) {
+      return;
+    }
+    ended = true;
+    blockingScreens -= 1;
+    updateCapture();
+  };
+}
+
+// Blocks capture while the screen that calls it is shown. A layout effect,
+// so the flag is requested before the screen is drawn.
+export function useBlockCapture(): void {
+  useLayoutEffect(() => blockCapture(), []);
+}
+
 function updateCapture() {
   clearTimeout(allowCaptureTimer);
-  if (unlocked) {
+  if (unlocked || blockingScreens > 0) {
     setCaptureBlocked(true);
   } else if (captureBlocked && foreground) {
     allowCaptureTimer = setTimeout(() => setCaptureBlocked(false), ALLOW_CAPTURE_DELAY_MS);

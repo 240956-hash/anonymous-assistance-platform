@@ -34,9 +34,10 @@ code does not appear there.
 Every platform screen has a «Выход» button in the top right corner. One tap
 locks the platform and brings back the calculator; Back then leaves the app,
 and only the code opens the platform again. Leaving the app (home, recent
-apps, another app, the screen turned off) locks it too. While the platform is
-open, screenshots, screen recording and the recent apps preview show a blank
-screen (FLAG_SECURE); the calculator can be captured as usual.
+apps, another app, the screen turned off) locks it too. While the platform or
+the code setup screen is open, screenshots, screen recording and the recent
+apps preview show a blank screen (FLAG_SECURE); the calculator can be captured
+as usual.
 
 On first run the platform shows the new account's ID and phrase. Until
 «Продолжить» on that screen they are kept in SecureStore, so quick exit or

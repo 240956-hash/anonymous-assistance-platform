@@ -8,7 +8,8 @@ const WORDS = new Set(WORDLIST);
 
 // Six words from 2048 give 66 bits (threat model X1). 2048 = 2^11, so the
 // low 11 bits of a random 16-bit value pick a word without bias.
-// The phrase is shown once (AAP-68) and is never stored or logged.
+// The phrase is never logged. It is kept in SecureStore only until the user
+// confirms writing it down (AAP-67), then deleted.
 export function generatePhrase(): string {
   const bytes = Crypto.getRandomBytes(PHRASE_WORDS * 2);
   const words: string[] = [];

@@ -31,7 +31,7 @@ export default function PlatformLayout() {
     return <Redirect href="/" />;
   }
 
-  // Without an account the first-run screens open instead of the home
+  // Without a ready account the first-run screens open instead of the home
   // screen, and the other way round.
   const ready = status === 'ready';
   return (

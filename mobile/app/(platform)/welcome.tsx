@@ -6,27 +6,30 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '../../components/button';
 import { ConnectionError } from '../../components/connection-error';
 import { NewAccountView } from '../../components/new-account';
-import { accountReady } from '../../lib/account-status';
-import { type NewAccount, registerAccount } from '../../lib/auth';
+import { confirmNewAccount, createAccount, getNewAccount } from '../../lib/account-status';
+import type { NewAccount } from '../../lib/auth';
 import { PALETTES } from '../../lib/theme';
 
 const colors = PALETTES.light;
 
 // First run (AAP-68), opened instead of the home screen while the session
-// has no account. Inside the platform group, so only reachable after
-// unlocking.
+// has no account, or its ID and phrase are not yet confirmed (AAP-67).
+// Inside the platform group, so only reachable after unlocking.
 export default function WelcomeScreen() {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  // The phrase lives only here, until «Продолжить». It is not passed to
-  // another screen, so it never gets into the navigation state.
-  const [account, setAccount] = useState<NewAccount | null>(null);
+  // The ID and the phrase stay on screen until «Продолжить». Until then
+  // account-status also keeps them in SecureStore, so quick exit or leaving
+  // the app does not lose them: the next visit opens them here again. They
+  // are not passed to another screen, so they never get into the navigation
+  // state.
+  const [account, setAccount] = useState<NewAccount | null>(getNewAccount);
 
   async function start() {
     setBusy(true);
     setFailed(false);
     try {
-      setAccount(await registerAccount());
+      setAccount(await createAccount());
     } catch {
       setFailed(true);
     }
@@ -34,17 +37,9 @@ export default function WelcomeScreen() {
   }
 
   if (account) {
-    return (
-      <NewAccountView
-        account={account}
-        onDone={() => {
-          setAccount(null);
-          // The welcome screen becomes protected and gives way to the home
-          // screen.
-          accountReady();
-        }}
-      />
-    );
+    // After the confirmation the welcome screen becomes protected and gives
+    // way to the home screen.
+    return <NewAccountView account={account} onDone={confirmNewAccount} />;
   }
 
   return (

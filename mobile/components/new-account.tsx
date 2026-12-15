@@ -13,14 +13,15 @@ type Props = {
   onDone: () => void;
 };
 
-// The one time the ID and the phrase are shown (AAP-68). The phrase comes
-// only through props: it is not stored, copied or logged. The text cannot be
-// selected, so it cannot be copied either.
+// The ID and the phrase of a new account (AAP-68), shown until the user
+// confirms writing them down (AAP-67). The phrase comes only through props:
+// this screen does not store, copy or log it. The text cannot be selected,
+// so it cannot be copied either.
 export function NewAccountView({ account, onDone }: Props) {
   const [saved, setSaved] = useState(false);
   const words = account.phrase.split(' ');
 
-  // The phrase is never shown again, so «Назад» does not leave this screen.
+  // Only the confirmation leaves this screen, so «Назад» does nothing.
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => true);
     return () => subscription.remove();

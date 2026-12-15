@@ -38,6 +38,11 @@ apps, another app, the screen turned off) locks it too. While the platform is
 open, screenshots, screen recording and the recent apps preview show a blank
 screen (FLAG_SECURE); the calculator can be captured as usual.
 
+On first run the platform shows the new account's ID and phrase. Until
+«Продолжить» on that screen they are kept in SecureStore, so quick exit or
+leaving the app does not lose them: the next visit by code opens the same
+screen. Then they are deleted from the phone.
+
 For a demo build, set `EXPO_PUBLIC_DEMO_BUILD=1` in `.env`: on first run the
 code is set to 0734 without the setup screen. Leave it empty in other builds.
 

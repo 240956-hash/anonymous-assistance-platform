@@ -1,6 +1,6 @@
-import type { RealtimeChannel } from '@supabase/supabase-js';
 import * as Crypto from 'expo-crypto';
 
+import type { ChannelStatus } from './connection';
 import { supabase } from './supabase';
 
 // Requests and chat with a specialist (AAP-43).
@@ -128,20 +128,63 @@ export async function sendMessage(requestId: string, text: string, clientId: str
   }
 }
 
-// New messages of one request, through Realtime. The server delivers only
-// rows the user may read. Call the returned function to stop listening.
-export function subscribeToMessages(requestId: string, onMessage: (m: ChatMessage) => void): () => void {
-  const channel: RealtimeChannel = supabase
-    .channel(`messages:${requestId}`)
+export type StatusChange = Pick<AssistanceRequest, 'status' | 'closed_at'>;
+
+export type RequestEvents = {
+  onMessage: (message: ChatMessage) => void;
+  onStatus: (change: StatusChange) => void;
+  // Every status of the channel: lib/connection.ts reconnects by them.
+  onChannel: (status: ChannelStatus) => void;
+};
+
+let channelCount = 0;
+
+// New messages and status changes of one request, through Realtime. The
+// server delivers only rows the user may read. Call the returned function to
+// stop listening.
+export function subscribeToRequest(requestId: string, events: RequestEvents): () => void {
+  // A new topic every time: supabase-js would return the old channel while
+  // it is still being removed.
+  channelCount += 1;
+  const channel = supabase
+    .channel(`request-${channelCount}`, {
+      // SUBSCRIBED only once the server really sends the changes, so what is
+      // loaded after it and what comes through the channel leave no gap.
+      config: { postgres_changes_options: { wait: true } },
+    })
     .on(
       'postgres_changes',
       { event: 'INSERT', schema: 'public', table: 'messages', filter: `request_id=eq.${requestId}` },
-      (payload) => onMessage(payload.new as ChatMessage),
+      (payload) => {
+        const row = payload.new as ChatMessage;
+        events.onMessage({
+          id: row.id,
+          request_id: row.request_id,
+          author_role: row.author_role,
+          text: row.text,
+          created_at: isoTimestamp(row.created_at),
+          client_id: row.client_id,
+        });
+      },
     )
-    .subscribe();
+    .on(
+      'postgres_changes',
+      { event: 'UPDATE', schema: 'public', table: 'requests', filter: `id=eq.${requestId}` },
+      (payload) => {
+        const row = payload.new as AssistanceRequest;
+        events.onStatus({ status: row.status, closed_at: row.closed_at });
+      },
+    )
+    .subscribe((status) => events.onChannel(status));
   return () => {
     void supabase.removeChannel(channel);
   };
+}
+
+// Realtime may send a time in the Postgres form, "2026-12-12 10:00:00.5+00".
+// Makes it ISO 8601, as in the loaded messages.
+function isoTimestamp(value: string): string {
+  return value.replace(' ', 'T').replace(/([+-]\d\d)$/, '$1:00');
 }
 
 // Deletes one of the user's requests with all its messages (AAP-47). The

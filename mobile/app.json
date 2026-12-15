@@ -17,7 +17,8 @@
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.READ_EXTERNAL_STORAGE",
-        "android.permission.WRITE_EXTERNAL_STORAGE"
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.READ_MEDIA_IMAGES"
       ],
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
@@ -33,7 +34,8 @@
     "plugins": [
       ["expo-router", { "sitemap": false }],
       "expo-status-bar",
-      "expo-secure-store"
+      ["expo-secure-store", { "configureAndroidBackup": false }],
+      "./plugins/with-no-backup"
     ],
     "experiments": {
       "typedRoutes": true

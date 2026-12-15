@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { checkCode, CODE_MAX_LENGTH, CODE_MIN_LENGTH, isCodeFormat, saveCode } from '../lib/code';
+import { useBlockCapture } from '../lib/lock';
 import { PALETTES, type Scheme, useScheme } from '../lib/theme';
 
 type Props = {
@@ -32,8 +33,11 @@ const PAD = [
 // The user chooses the calculator code and types it twice: on first run, or
 // to change it after unlocking, after typing the current one. Its own keypad
 // keeps the code away from the system keyboard. The digits stay only in this
-// screen's state until the hash is saved.
+// screen's state until the hash is saved. Screenshots, screen recording and
+// the recent apps preview are blocked while it is shown (AAP-67), on first
+// run too, outside the platform.
 export function CodeSetup({ onDone, change = false, scheme }: Props) {
+  useBlockCapture();
   const [verified, setVerified] = useState(!change);
   const [first, setFirst] = useState<string | null>(null);
   const [input, setInput] = useState('');

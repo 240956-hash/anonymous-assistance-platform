@@ -53,8 +53,10 @@ export async function getAccount(): Promise<{ publicId: string } | null> {
   return data ? { publicId: formatPublicId(data.public_id) } : null;
 }
 
-// First run. Returns the ID and the phrase for the one-time screen (AAP-68).
-// The caller shows them once and must not store, copy or log the phrase.
+// First run. Returns the ID and the phrase for their screen (AAP-68). Call
+// it through createAccount() in account-status, which keeps them in
+// SecureStore until the user confirms writing them down (AAP-67). The phrase
+// is never copied or logged.
 export async function registerAccount(): Promise<NewAccount> {
   await ensureSession();
   const phrase = generatePhrase();

@@ -31,25 +31,58 @@ async function newUser() {
   return { client, id: data.user.id };
 }
 
-function listen(client, name, filter, sink) {
-  return new Promise((resolve, reject) => {
-    const options = { event: 'INSERT', schema: 'public', table: 'messages', ...(filter ? { filter } : {}) };
-    client
-      .channel(name)
+const TIMEOUT_MS = 15_000;
+
+// Opens one channel and resolves with its first status. By default SUBSCRIBED
+// only means that the channel has joined: the server may start watching the
+// table later, and a message sent in between is lost. With wait, SUBSCRIBED
+// comes after the server confirms that it watches the table.
+function subscribe(client, user, name, filter, sink) {
+  const options = { event: 'INSERT', schema: 'public', table: 'messages', ...(filter ? { filter } : {}) };
+  const config = { postgres_changes_options: { wait: true, timeout: TIMEOUT_MS } };
+  const channel = client.channel(name, { config });
+  const log = (status, err) => console.log(`      channel of user ${user}: ${status}${err ? ` (${err.message})` : ''}`);
+  const status = new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      log('TIMED_OUT');
+      resolve('TIMED_OUT');
+    }, TIMEOUT_MS);
+    channel
       .on('postgres_changes', options, (payload) => sink.push(payload.new))
-      .subscribe((status, err) => {
-        if (status === 'SUBSCRIBED') resolve();
-        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') reject(err ?? new Error(status));
+      .subscribe((value, err) => {
+        log(value, err);
+        clearTimeout(timer);
+        resolve(value);
       });
   });
+  return { channel, status };
+}
+
+// Returns true once subscribed. After any other status subscribes once more.
+async function listen(client, user, name, filter, sink) {
+  for (const attempt of [1, 2]) {
+    const { channel, status } = subscribe(client, user, `${name}:${attempt}`, filter, sink);
+    if ((await status) === 'SUBSCRIBED') return true;
+    await client.removeChannel(channel);
+    if (attempt === 1) console.log(`      channel of user ${user}: subscribing again`);
+  }
+  return false;
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function waitFor(condition, ms) {
+  const deadline = Date.now() + ms;
+  while (!condition() && Date.now() < deadline) await sleep(100);
+}
 
 let failed = 0;
 function check(name, ok) {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}`);
   if (!ok) failed++;
+}
+function skip(name, reason) {
+  console.log(`SKIP  ${name}: ${reason}`);
 }
 
 const a = await newUser();
@@ -68,8 +101,8 @@ check('user B cannot read the request of A', !seenByB.error && seenByB.data.leng
 
 const toA = [];
 const toB = [];
-await listen(a.client, `a:${requestId}`, `request_id=eq.${requestId}`, toA);
-await listen(b.client, 'b:all', null, toB);
+const aListens = await listen(a.client, 'A', `a:${requestId}`, `request_id=eq.${requestId}`, toA);
+const bListens = await listen(b.client, 'B', 'b:all', null, toB);
 
 const clientId = randomUUID();
 const row = { request_id: requestId, author_id: a.id, author_role: 'user', text: 'first message', client_id: clientId };
@@ -79,9 +112,18 @@ const again = await a.client.from('messages').upsert(row, opts);
 const count = await a.client.from('messages').select('id').eq('request_id', requestId);
 check('resending a message does not create a duplicate', !first.error && !again.error && count.data?.length === 1);
 
-await sleep(3000);
+if (aListens) await waitFor(() => toA.length > 0, TIMEOUT_MS);
+// Time for a duplicate or for a message wrongly sent to B to arrive.
+if (toA.length > 0) await sleep(3000);
 check('user A receives the message through Realtime', toA.length === 1);
-check('user B receives nothing through Realtime', toB.length === 0);
+// Silence proves something only if Realtime delivered the message to A and B
+// was listening. A message that did reach B is a failure in any case.
+const nothingToB = 'user B receives nothing through Realtime';
+if (toA.length === 0 && toB.length === 0) {
+  skip(nothingToB, 'user A did not get the message, so silence proves nothing');
+} else {
+  check(nothingToB, bListens && toB.length === 0);
+}
 
 const jump = await a.client.from('requests').update({ status: 'in_progress' }).eq('id', requestId);
 check('user A cannot change the status except to closed', !!jump.error);

@@ -2,11 +2,13 @@ import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { useSyncExternalStore } from 'react';
 
 import { getAccount } from './auth';
+import { isUnlocked, onLockChange } from './lock';
 import { supabase } from './supabase';
 
 // Whether this device has an account (AAP-68). Checked every time the
-// platform opens and kept only in memory.
-//   checking: the check is running;
+// platform opens and kept only in memory, and only while the platform is
+// open (AAP-67).
+//   checking: the check is running, or the platform is locked;
 //   failed:   no internet or a server error, the user can retry;
 //   none:     no account yet, the first-run screens are shown;
 //   ready:    the platform is open.
@@ -23,12 +25,26 @@ function subscribe(listener: () => void) {
 }
 
 function setStatus(next: AccountStatus) {
-  status = next;
+  // While the platform is locked, nothing is known. An answer that comes
+  // after quick exit would otherwise flash the screens of the last visit
+  // when the platform opens again.
+  status = isUnlocked() ? next : 'checking';
   listeners.forEach((listener) => listener());
 }
 
+// Forgotten when the platform locks, so every visit starts with a new check.
+onLockChange(() => {
+  if (!isUnlocked()) {
+    setStatus('checking');
+  }
+});
+
+export function getAccountStatus(): AccountStatus {
+  return status;
+}
+
 export function useAccountStatus(): AccountStatus {
-  return useSyncExternalStore(subscribe, () => status);
+  return useSyncExternalStore(subscribe, getAccountStatus);
 }
 
 export async function checkAccount(): Promise<void> {

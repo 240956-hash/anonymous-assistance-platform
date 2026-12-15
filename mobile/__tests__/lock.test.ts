@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import type { AppStateStatus } from 'react-native';
 
 type LockModule = typeof import('../lib/lock');
@@ -67,5 +67,104 @@ describe('lock', () => {
     setAppState('background');
     lock.unlock();
     expect(lock.isUnlocked()).toBe(false);
+  });
+});
+
+// The native side of expo-screen-capture, mocked by jest-expo. On Android
+// preventScreenCapture sets FLAG_SECURE and allowScreenCapture clears it. The
+// JavaScript side of the library, which counts the keys, is the real one.
+type NativeCall = jest.Mock<() => Promise<void>>;
+type NativeScreenCapture = {
+  preventScreenCapture: NativeCall;
+  allowScreenCapture: NativeCall;
+};
+
+describe('screen capture', () => {
+  let native: NativeScreenCapture;
+
+  // Whether FLAG_SECURE is set now: the later of the native calls decides.
+  function captureBlocked(): boolean {
+    const last = (call: NativeCall) => call.mock.invocationCallOrder.at(-1) ?? 0;
+    return last(native.preventScreenCapture) > last(native.allowScreenCapture);
+  }
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    native = jest.requireActual<{ default: NativeScreenCapture }>(
+      'expo-screen-capture/build/ExpoScreenCapture',
+    ).default;
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  test('the calculator alone never blocks capture', () => {
+    lock.lock();
+    setAppState('background');
+    setAppState('active');
+    jest.runAllTimers();
+    expect(native.preventScreenCapture).not.toHaveBeenCalled();
+  });
+
+  test('the platform blocks screenshots, screen recording and the recent apps preview', () => {
+    lock.unlock();
+    expect(captureBlocked()).toBe(true);
+  });
+
+  test('after quick exit capture is allowed again once the calculator is on screen', () => {
+    lock.unlock();
+    lock.lock();
+    // The platform stays on screen until the calculator is drawn.
+    expect(captureBlocked()).toBe(true);
+    jest.advanceTimersByTime(1000);
+    expect(captureBlocked()).toBe(false);
+  });
+
+  test('after leaving the app capture stays blocked until the app is back', () => {
+    lock.unlock();
+    setAppState('background');
+    // The calculator is drawn only when the app comes back.
+    jest.advanceTimersByTime(60_000);
+    expect(captureBlocked()).toBe(true);
+    setAppState('active');
+    expect(captureBlocked()).toBe(true);
+    jest.advanceTimersByTime(1000);
+    expect(captureBlocked()).toBe(false);
+  });
+
+  test('leaving the app right after quick exit keeps capture blocked until the app is back', () => {
+    lock.unlock();
+    lock.lock();
+    setAppState('background');
+    jest.advanceTimersByTime(60_000);
+    expect(captureBlocked()).toBe(true);
+    setAppState('active');
+    jest.advanceTimersByTime(1000);
+    expect(captureBlocked()).toBe(false);
+  });
+
+  test('opening the platform again blocks capture again', () => {
+    lock.unlock();
+    lock.lock();
+    jest.advanceTimersByTime(1000);
+    lock.unlock();
+    expect(captureBlocked()).toBe(true);
+  });
+
+  test('opening the platform again right after quick exit keeps capture blocked', () => {
+    lock.unlock();
+    lock.lock();
+    lock.unlock();
+    jest.advanceTimersByTime(60_000);
+    expect(captureBlocked()).toBe(true);
+  });
+
+  test('an error on the native side does not keep the platform closed', async () => {
+    native.preventScreenCapture.mockRejectedValueOnce(new Error('No activity'));
+    lock.unlock();
+    expect(lock.isUnlocked()).toBe(true);
+    // The rejection is handled, not left unhandled.
+    await jest.runAllTimersAsync();
   });
 });

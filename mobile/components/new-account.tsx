@@ -34,7 +34,8 @@ export function NewAccountView({ account, onDone }: Props) {
           Ваш ID и фраза
         </Text>
         <Text style={styles.text}>
-          С ними можно войти с другого телефона. Фраза показывается только один раз.
+          С ними можно войти с другого телефона. После «Продолжить» фразу больше нельзя будет
+          посмотреть.
         </Text>
 
         <View style={styles.card}>

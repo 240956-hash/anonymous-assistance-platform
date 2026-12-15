@@ -26,10 +26,22 @@ export type ChatMessage = {
   author_role: 'user' | 'specialist';
   text: string;
   created_at: string;
+  // Made by the author's app: recognises a message that this phone sent.
+  client_id: string;
 };
 
+// The longest text the server takes, for a request and for a message.
+export const MAX_TEXT_LENGTH = 5000;
+
+// The server answered with a refusal, so nothing was saved. After any other
+// error it is unknown whether the server got the data: the answer may be lost.
+export class RejectedError extends Error {}
+
 const REQUEST_FIELDS = 'id, category, text, status, created_at, closed_at';
-const MESSAGE_FIELDS = 'id, request_id, author_role, text, created_at';
+const MESSAGE_FIELDS = 'id, request_id, author_role, text, created_at, client_id';
+
+// Raised by delete_request.
+const NOT_FOUND = 'P0002';
 
 async function currentUserId(): Promise<string> {
   const { data } = await supabase.auth.getSession();
@@ -40,17 +52,31 @@ async function currentUserId(): Promise<string> {
   return id;
 }
 
-export async function createRequest(category: RequestCategory, text: string): Promise<AssistanceRequest> {
+// The app makes the ID, once per request, and reuses it on every retry: the
+// server keeps one request per ID, so a lost answer or a second tap never
+// creates a duplicate.
+export async function createRequest(id: string, category: RequestCategory, text: string): Promise<void> {
   const userId = await currentUserId();
+  const { error, status } = await supabase
+    .from('requests')
+    .upsert({ id, user_id: userId, category, text }, { onConflict: 'id', ignoreDuplicates: true });
+  if (error) {
+    const rejected = error.code !== '' && status >= 400 && status < 500;
+    throw new (rejected ? RejectedError : Error)('Could not create the request');
+  }
+}
+
+// Null when there is no such request, for example after it was deleted.
+export async function getRequest(requestId: string): Promise<AssistanceRequest | null> {
   const { data, error } = await supabase
     .from('requests')
-    .insert({ user_id: userId, category, text })
     .select(REQUEST_FIELDS)
-    .single();
-  if (error || !data) {
-    throw new Error('Could not create the request');
+    .eq('id', requestId)
+    .maybeSingle();
+  if (error) {
+    throw new Error('Could not load the request');
   }
-  return data as AssistanceRequest;
+  return data as AssistanceRequest | null;
 }
 
 export async function listRequests(): Promise<AssistanceRequest[]> {
@@ -120,9 +146,11 @@ export function subscribeToMessages(requestId: string, onMessage: (m: ChatMessag
 
 // Deletes one of the user's requests with all its messages (AAP-47). The
 // server checks that the request is the caller's; there is no direct delete.
+// A request that is already gone counts as deleted: the answer to the first
+// attempt may have been lost.
 export async function deleteRequest(requestId: string): Promise<void> {
   const { error } = await supabase.rpc('delete_request', { request_id: requestId });
-  if (error) {
+  if (error && error.code !== NOT_FOUND) {
     throw new Error('Could not delete the request');
   }
 }

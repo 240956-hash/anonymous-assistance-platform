@@ -1,7 +1,8 @@
 // App data never leaves the phone through Android backup (AAP-67): no
 // cloud backup and no transfer to a new phone. allowBackup="false" alone
-// is not enough: from Android 12 it stops the cloud backup but not the
-// transfer to a new phone, which follows the data extraction rules.
+// is not enough: from Android 12, on phones of some makers it stops only
+// the cloud backup, and the transfer to a new phone follows the data
+// extraction rules, which here exclude everything.
 const fs = require('fs');
 const path = require('path');
 const { AndroidConfig, withAndroidManifest, withDangerousMod } = require('expo/config-plugins');

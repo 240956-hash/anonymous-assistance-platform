@@ -6,13 +6,15 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ConnectionError } from '../../components/connection-error';
 import { checkAccount, useAccountStatus } from '../../lib/account-status';
-import { isUnlocked } from '../../lib/lock';
+import { useUnlocked } from '../../lib/lock';
 import { PALETTES } from '../../lib/theme';
 
 const colors = PALETTES.light;
 
 export default function PlatformLayout() {
-  const unlocked = isUnlocked();
+  // Quick exit and leaving the app lock the platform; then this layout
+  // gives way to the calculator.
+  const unlocked = useUnlocked();
   const status = useAccountStatus();
 
   useEffect(() => {
@@ -21,8 +23,9 @@ export default function PlatformLayout() {
     }
   }, [unlocked]);
 
-  // Opened without the code, for example by the link simplecalc://home:
-  // show the calculator instead.
+  // Locked, or opened without the code, for example by the link
+  // simplecalc://home: show the calculator instead. It replaces the platform
+  // in the history, so Back does not return to the platform.
   if (!unlocked) {
     return <Redirect href="/" />;
   }

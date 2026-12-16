@@ -3,6 +3,7 @@ import { act, type ComponentType, type EffectCallback } from 'react';
 import { Linking } from 'react-native';
 import { createRoot, type Root, type TestInstance } from 'test-renderer';
 
+import EmergencyScreen from '../app/(platform)/emergency';
 import HelpPointsScreen from '../app/(platform)/help-points';
 import SosScreen from '../app/(platform)/sos';
 import TrustedContactScreen from '../app/(platform)/trusted-contact';
@@ -92,11 +93,36 @@ afterEach(async () => {
   jest.restoreAllMocks();
 });
 
-test('red opens the dialer with 102, and the button next to it with 112', async () => {
-  await show(SosScreen);
-  await press(RED);
+// Red, with and without an account, and the help points.
+test.each<[string, ComponentType, string]>([
+  ['SOS', SosScreen, RED],
+  ['the emergency calls', EmergencyScreen, RED],
+  ['the help points', HelpPointsScreen, 'Позвонить 102'],
+])('%s open the dialer with 102, 112, 111 and 150', async (_name, Screen, police) => {
+  await show(Screen);
+  await press(police);
   await press('Позвонить 112');
-  expect(opened).toEqual(['tel:102', 'tel:112']);
+  await press('Позвонить 111');
+  await press('Позвонить 150');
+  expect(opened).toEqual(['tel:102', 'tel:112', 'tel:111', 'tel:150']);
+  expect(mockRoutes).toEqual([]);
+});
+
+test('the emergency calls hold only the red level', async () => {
+  await saveContact(CONTACT);
+  await show(EmergencyScreen);
+  expect(labelled(RED)).toHaveLength(1);
+  expect(labelled(ORANGE)).toHaveLength(0);
+  expect(labelled(YELLOW)).toHaveLength(0);
+  expect(labelled('Доверенный контакт')).toHaveLength(0);
+  expect(texts().join('')).not.toContain(CONTACT.name);
+});
+
+test('SOS says which traces stay on the phone', async () => {
+  await show(SosScreen);
+  expect(texts()).toContain(
+    'Звонок и SMS останутся в истории телефона, а неотправленное SMS может сохраниться черновиком.',
+  );
 });
 
 test('orange opens an SMS to the trusted contact', async () => {
@@ -137,11 +163,8 @@ test('a phone that cannot send SMS shows the number of the contact', async () =>
   expect(texts().join('')).toContain(CONTACT.phone);
 });
 
-test('the help points screen calls 102 and 112 and says that the list comes later', async () => {
+test('the help points screen says that the list comes later', async () => {
   await show(HelpPointsScreen);
-  await press('Позвонить 102');
-  await press('Позвонить 112');
-  expect(opened).toEqual(['tel:102', 'tel:112']);
   expect(texts().join('')).toContain('появится позже');
 });
 

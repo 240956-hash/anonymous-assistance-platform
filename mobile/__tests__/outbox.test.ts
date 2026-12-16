@@ -155,6 +155,12 @@ describe('removing', () => {
     expect(mockStorage.get('outbox')).not.toContain('one');
   });
 
+  test('messages of a deleted request', async () => {
+    await outbox.discardRequest('id-1');
+    expect(list().map(({ text }) => text)).toEqual(['two']);
+    expect(mockStorage.get('outbox')).not.toContain('one');
+  });
+
   test('messages of requests that no longer exist', async () => {
     await outbox.keepRequests(['id-2']);
     expect(list().map(({ text }) => text)).toEqual(['two']);

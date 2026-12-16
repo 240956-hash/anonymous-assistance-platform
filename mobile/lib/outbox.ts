@@ -156,6 +156,11 @@ export function discard(clientId: string): Promise<void> {
   return keepOnly((message) => message.clientId !== clientId);
 }
 
+// With the request they belong to.
+export function discardRequest(requestId: string): Promise<void> {
+  return keepOnly((message) => message.requestId !== requestId);
+}
+
 // Forgets the messages of requests that no longer exist.
 export function keepRequests(requestIds: string[]): Promise<void> {
   const existing = new Set(requestIds);

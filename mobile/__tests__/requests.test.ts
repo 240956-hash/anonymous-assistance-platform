@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 
 import {
+  closeRequest,
   createRequest,
   deleteRequest,
   getRequest,
@@ -81,6 +82,10 @@ function table(name: string, url: URL, init?: RequestInit): Response {
   const rows = tables[name].filter((row) =>
     [...url.searchParams].every(([key, value]) => !value.startsWith('eq.') || `eq.${row[key]}` === value),
   );
+  if (init?.method === 'PATCH') {
+    rows.forEach((row) => Object.assign(row, JSON.parse(String(init.body))));
+    return json(204);
+  }
   return json(200, rows);
 }
 
@@ -165,6 +170,31 @@ describe('messages', () => {
   test('loaded messages carry the client ID, to recognise the sent ones', async () => {
     await sendMessage('id-1', 'text', 'client-1');
     expect(await listMessages('id-1')).toMatchObject([{ client_id: 'client-1' }]);
+  });
+});
+
+describe('closing a request', () => {
+  test('only this request is closed', async () => {
+    await createRequest('id-1', 'legal', 'text');
+    await createRequest('id-2', 'legal', 'text');
+    await closeRequest('id-1');
+    expect(await getRequest('id-1')).toMatchObject({ status: 'closed' });
+    expect(await getRequest('id-2')).not.toMatchObject({ status: 'closed' });
+  });
+
+  test('a retry after a lost answer succeeds', async () => {
+    await createRequest('id-1', 'legal', 'text');
+    faults = ['lost'];
+    await expect(closeRequest('id-1')).rejects.toThrow('Could not close the request');
+    await closeRequest('id-1');
+    expect(await getRequest('id-1')).toMatchObject({ status: 'closed' });
+  });
+
+  test('without a connection it fails and the request stays open', async () => {
+    await createRequest('id-1', 'legal', 'text');
+    faults = ['offline'];
+    await expect(closeRequest('id-1')).rejects.toThrow('Could not close the request');
+    expect(await getRequest('id-1')).not.toMatchObject({ status: 'closed' });
   });
 });
 

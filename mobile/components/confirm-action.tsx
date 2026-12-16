@@ -10,15 +10,27 @@ type Props = {
   title: string;
   text: string;
   confirmTitle: string;
-  // Deletes and leaves this screen, or throws.
+  // What could not be done, for the error: «Не удалось …».
+  failedTo: string;
+  // For an action that deletes something.
+  danger?: boolean;
+  // Does it and leaves this screen, or throws.
   onConfirm: () => Promise<void>;
   onCancel: () => void;
 };
 
-// Asks before deleting, on the screen itself and not in a system dialog
+// Asks before an action that cannot be undone, on the screen itself and not in a system dialog
 // (AAP-67): a dialog is a window of its own, so screenshots show it and it
 // covers the quick exit button.
-export function ConfirmDeletion({ title, text, confirmTitle, onConfirm, onCancel }: Props) {
+export function ConfirmAction({
+  title,
+  text,
+  confirmTitle,
+  failedTo,
+  danger = false,
+  onConfirm,
+  onCancel,
+}: Props) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -42,12 +54,12 @@ export function ConfirmDeletion({ title, text, confirmTitle, onConfirm, onCancel
         <Text style={styles.text}>{text}</Text>
         {failed && (
           <Text style={styles.error} accessibilityLiveRegion="polite">
-            Не удалось удалить. Проверьте подключение к интернету и попробуйте ещё раз.
+            Не удалось {failedTo}. Проверьте подключение к интернету и попробуйте ещё раз.
           </Text>
         )}
       </View>
       <View style={styles.actions}>
-        <Button title={confirmTitle} danger busy={busy} onPress={confirm} />
+        <Button title={confirmTitle} danger={danger} busy={busy} onPress={confirm} />
         <Button title="Отмена" secondary disabled={busy} onPress={onCancel} />
       </View>
     </ScrollView>

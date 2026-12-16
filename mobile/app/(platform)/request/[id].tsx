@@ -13,7 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '../../../components/button';
-import { ConfirmDeletion } from '../../../components/confirm-deletion';
+import { ConfirmAction } from '../../../components/confirm-action';
 import { ConnectionError } from '../../../components/connection-error';
 import { StatusBadge } from '../../../components/status-badge';
 import { TextArea } from '../../../components/text-area';
@@ -55,7 +55,8 @@ export default function RequestScreen() {
   // The same text without waiting for a render: a second tap finds it empty
   // and does not send the message twice.
   const draftNow = useRef('');
-  const [deleting, setDeleting] = useState(false);
+  // The question on the screen instead of the chat.
+  const [asking, setAsking] = useState<'close' | 'delete' | null>(null);
 
   useEffect(() => {
     const opened = openChat(id, setState);
@@ -110,12 +111,14 @@ export default function RequestScreen() {
       </View>
     );
   }
-  if (deleting) {
+  if (asking === 'delete') {
     return (
-      <ConfirmDeletion
+      <ConfirmAction
         title="Удалить обращение?"
         text="Обращение и вся переписка будут удалены и у вас, и у специалиста. Отменить это нельзя."
         confirmTitle="Удалить обращение"
+        failedTo="удалить"
+        danger
         onConfirm={async () => {
           await deleteRequest(id);
           await discardRequest(id);
@@ -123,12 +126,26 @@ export default function RequestScreen() {
             router.back();
           }
         }}
-        onCancel={() => setDeleting(false)}
+        onCancel={() => setAsking(null)}
       />
     );
   }
 
   const closed = request.status === 'closed';
+  // Once closed, by the user or by the specialist, the chat is back.
+  if (asking === 'close' && !closed) {
+    return (
+      <ConfirmAction
+        title="Закрыть обращение?"
+        text="Ни вы, ни специалист больше не сможете писать в это обращение, и открыть его снова нельзя. Переписку можно будет читать ещё 30 дней, потом она удалится."
+        confirmTitle="Закрыть обращение"
+        failedTo="закрыть"
+        onConfirm={async () => chat.current?.closeRequest()}
+        onCancel={() => setAsking(null)}
+      />
+    );
+  }
+
   const shown = new Set(messages.map((message) => message.client_id));
   // Newest first: the list is inverted, so it opens at the last message.
   const items: Item[] = [
@@ -146,14 +163,26 @@ export default function RequestScreen() {
     >
       <View style={styles.top}>
         <StatusBadge status={request.status} />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Удалить обращение"
-          hitSlop={12}
-          onPress={() => setDeleting(true)}
-        >
-          <Text style={styles.delete}>Удалить</Text>
-        </Pressable>
+        <View style={styles.topActions}>
+          {!closed && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Закрыть обращение"
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 8 }}
+              onPress={() => setAsking('close')}
+            >
+              <Text style={styles.close}>Закрыть обращение</Text>
+            </Pressable>
+          )}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Удалить обращение"
+            hitSlop={{ top: 12, bottom: 12, left: 8, right: 12 }}
+            onPress={() => setAsking('delete')}
+          >
+            <Text style={styles.delete}>Удалить</Text>
+          </Pressable>
+        </View>
       </View>
       {!state.live && (
         <Text style={styles.offline} accessibilityLiveRegion="polite">
@@ -297,8 +326,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    // With a large font the buttons go under the status.
+    flexWrap: 'wrap',
+    gap: 12,
     paddingHorizontal: 16,
     paddingVertical: 10,
+  },
+  topActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 20,
+  },
+  close: {
+    fontSize: 15,
+    color: colors.equals,
   },
   delete: {
     fontSize: 15,

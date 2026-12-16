@@ -3,7 +3,12 @@ import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { type ChatState, openChat } from '../lib/chat';
 import type { ChannelStatus } from '../lib/connection';
 import { lock, unlock } from '../lib/lock';
-import type { AssistanceRequest, ChatMessage, RequestEvents } from '../lib/requests';
+import {
+  type AssistanceRequest,
+  type ChatMessage,
+  getRequest,
+  type RequestEvents,
+} from '../lib/requests';
 
 jest.mock('expo-network', () => ({
   addNetworkStateListener: () => ({ remove: () => {} }),
@@ -13,6 +18,8 @@ jest.mock('expo-network', () => ({
 let mockRequest: AssistanceRequest | null;
 let mockMessages: ChatMessage[];
 let mockOffline: boolean;
+// The connection is lost right after the server closes the request.
+let mockOfflineAfterClosing: boolean;
 const mockChannels: RequestEvents[] = [];
 let mockOpen = 0;
 
@@ -24,6 +31,11 @@ jest.mock('../lib/requests', () => ({
   listMessages: jest.fn(async () => {
     if (mockOffline) throw new Error('Could not load messages');
     return mockMessages;
+  }),
+  closeRequest: jest.fn(async () => {
+    if (mockOffline) throw new Error('Could not close the request');
+    mockRequest = { ...mockRequest!, status: 'closed', closed_at: '2026-12-16T11:00:00+00:00' };
+    mockOffline = mockOfflineAfterClosing;
   }),
   subscribeToRequest: (_id: string, events: RequestEvents) => {
     mockChannels.push(events);
@@ -71,6 +83,7 @@ beforeEach(() => {
   mockRequest = REQUEST;
   mockMessages = [message('a', '01')];
   mockOffline = false;
+  mockOfflineAfterClosing = false;
   mockChannels.length = 0;
   mockOpen = 0;
   unlock();
@@ -171,6 +184,49 @@ test('a deleted request is missing', async () => {
   open();
   await settle();
   expect(state.phase).toBe('missing');
+});
+
+test('the user closes the request', async () => {
+  open();
+  await settle();
+  await chat.closeRequest();
+  await settle();
+  expect(state.request).toEqual(mockRequest);
+  expect(state.request?.status).toBe('closed');
+  expect(shown()).toEqual(['a']);
+});
+
+test('a closed request is shown as closed even if nothing can be loaded after it', async () => {
+  open();
+  await settle();
+  mockOfflineAfterClosing = true;
+  await chat.closeRequest();
+  await settle();
+  expect(state.phase).toBe('ready');
+  expect(state.request?.status).toBe('closed');
+});
+
+test('an answer from before the closing does not open the request again', async () => {
+  open();
+  await settle();
+  let answer = () => {};
+  jest.mocked(getRequest).mockImplementationOnce(
+    () => new Promise((resolve) => (answer = () => resolve(REQUEST))),
+  );
+  const older = chat.reload();
+  mockOfflineAfterClosing = true;
+  await chat.closeRequest();
+  answer();
+  await older;
+  expect(state.request?.status).toBe('closed');
+});
+
+test('without a connection the request stays open and the caller knows', async () => {
+  open();
+  await settle();
+  mockOffline = true;
+  await expect(chat.closeRequest()).rejects.toThrow('Could not close the request');
+  expect(state.request?.status).toBe('new');
 });
 
 test('locking the platform closes the chat at once, before its screen is gone', async () => {

@@ -3,6 +3,7 @@ import { isUnlocked, onLockChange } from './lock';
 import {
   type AssistanceRequest,
   type ChatMessage,
+  closeRequest,
   getRequest,
   listMessages,
   subscribeToRequest,
@@ -27,6 +28,10 @@ export type ChatState = {
 export type Chat = {
   // Never throws: the result is in the state.
   reload: () => Promise<void>;
+  // For the user: no more messages in this request. Throws if the server did
+  // not confirm it; the caller can try again.
+  closeRequest: () => Promise<void>;
+  // Stops listening; the request stays as it is.
   close: () => void;
 };
 
@@ -98,8 +103,18 @@ export function openChat(requestId: string, onChange: (state: ChatState) => void
     }
   });
 
+  const reload = () => load().catch(() => {});
+
   return {
-    reload: () => load().catch(() => {}),
+    reload,
+    closeRequest: async () => {
+      await closeRequest(requestId);
+      // Shown at once: Realtime may be down and the load may fail.
+      if (state.request) {
+        update({ request: { ...state.request, status: 'closed' } });
+      }
+      void reload();
+    },
     close,
   };
 }

@@ -1,16 +1,11 @@
 import { Redirect, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StyleSheet, View } from 'react-native';
 
-import { ConnectionError } from '../../components/connection-error';
 import { QuickExit } from '../../components/quick-exit';
 import { checkAccount, useAccountStatus } from '../../lib/account-status';
 import { useUnlocked } from '../../lib/lock';
-import { PALETTES } from '../../lib/theme';
-
-const colors = PALETTES.light;
 
 export default function PlatformLayout() {
   // Quick exit and leaving the app lock the platform; then this layout
@@ -31,37 +26,34 @@ export default function PlatformLayout() {
     return <Redirect href="/" />;
   }
 
-  // Without a ready account the first-run screens open instead of the home
-  // screen, and the other way round.
-  const ready = status === 'ready';
+  // Without an account the first-run screens open instead of the home screen,
+  // and the other way round. While the account is checked, or if there is no
+  // internet, the home screen shows that itself, next to the SOS button.
+  const firstRun = status === 'none' || status === 'unconfirmed';
   return (
     <View style={styles.screen}>
       {/* The platform screens are light for now, whatever the system theme. */}
       <StatusBar style="dark" />
-      {status === 'checking' || status === 'failed' ? (
-        <SafeAreaView style={styles.center}>
-          {status === 'checking' ? (
-            <ActivityIndicator size="large" color={colors.equals} />
-          ) : (
-            <ConnectionError onRetry={checkAccount} />
-          )}
-        </SafeAreaView>
-      ) : (
-        <Stack>
-          <Stack.Protected guard={ready} redirectTo="/welcome">
-            <Stack.Screen name="home" options={{ title: 'Главная' }} />
-            <Stack.Screen name="new-request" options={{ title: 'Новое обращение' }} />
-            <Stack.Screen name="requests" options={{ title: 'Мои обращения' }} />
-            <Stack.Screen name="request/[id]" options={{ title: 'Обращение' }} />
-            <Stack.Screen name="change-code" options={{ title: 'Код входа' }} />
-            <Stack.Screen name="delete-account" options={{ title: 'Удаление' }} />
-          </Stack.Protected>
-          <Stack.Protected guard={!ready} redirectTo="/home">
-            <Stack.Screen name="welcome" options={{ headerShown: false }} />
-            <Stack.Screen name="recover" options={{ title: 'Вход по ID' }} />
-          </Stack.Protected>
-        </Stack>
-      )}
+      <Stack>
+        <Stack.Protected guard={!firstRun} redirectTo="/welcome">
+          <Stack.Screen name="home" options={{ title: 'Главная' }} />
+        </Stack.Protected>
+        {/* SOS does not need the account or internet (AAP-69). */}
+        <Stack.Screen name="sos" options={{ title: 'SOS' }} />
+        <Stack.Screen name="trusted-contact" options={{ title: 'Доверенный контакт' }} />
+        <Stack.Screen name="help-points" options={{ title: 'Пункты помощи' }} />
+        <Stack.Protected guard={status === 'ready'} redirectTo="/home">
+          <Stack.Screen name="new-request" options={{ title: 'Новое обращение' }} />
+          <Stack.Screen name="requests" options={{ title: 'Мои обращения' }} />
+          <Stack.Screen name="request/[id]" options={{ title: 'Обращение' }} />
+          <Stack.Screen name="change-code" options={{ title: 'Код входа' }} />
+          <Stack.Screen name="delete-account" options={{ title: 'Удаление' }} />
+        </Stack.Protected>
+        <Stack.Protected guard={firstRun} redirectTo="/home">
+          <Stack.Screen name="welcome" options={{ headerShown: false }} />
+          <Stack.Screen name="recover" options={{ title: 'Вход по ID' }} />
+        </Stack.Protected>
+      </Stack>
       {/* Over every platform screen, the spinner and the error included. */}
       <QuickExit />
     </View>
@@ -71,11 +63,5 @@ export default function PlatformLayout() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-  },
-  center: {
-    flex: 1,
-    justifyContent: 'center',
-    padding: 32,
-    backgroundColor: colors.background,
   },
 });

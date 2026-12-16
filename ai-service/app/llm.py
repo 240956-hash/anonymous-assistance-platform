@@ -16,6 +16,7 @@ from app.retrieval import Article
 
 MAX_ARTICLE_CHARS = 4000
 RETRY_PAUSE_SECONDS = 2.0
+BUSY_STATUSES = (429, 503)  # rate limit, provider overloaded
 
 SYSTEM_PROMPT = """Ты помогаешь людям, пострадавшим от домашнего насилия в Казахстане, понять, что говорит закон.
 Правила:
@@ -32,7 +33,7 @@ class LlmError(Exception):
 
 
 class LlmBusy(LlmError):
-    """The provider's rate limit was still exceeded after a retry."""
+    """The provider was still over its limit or overloaded after a retry."""
 
 
 def build_messages(question: str, articles: list[Article]) -> list[dict[str, str]]:
@@ -61,11 +62,11 @@ async def _request(http: httpx.AsyncClient, settings: Settings, messages: list[d
 async def ask_llm(http: httpx.AsyncClient, settings: Settings, messages: list[dict[str, str]]) -> str:
     try:
         response = await _request(http, settings, messages)
-        if response.status_code == 429:
+        if response.status_code in BUSY_STATUSES:
             await asyncio.sleep(RETRY_PAUSE_SECONDS)
             response = await _request(http, settings, messages)
-            if response.status_code == 429:
-                raise LlmBusy("rate limit")
+            if response.status_code in BUSY_STATUSES:
+                raise LlmBusy(str(response.status_code))
         response.raise_for_status()
         answer = response.json()["choices"][0]["message"]["content"]
     except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as error:

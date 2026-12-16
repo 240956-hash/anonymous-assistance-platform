@@ -110,19 +110,21 @@ def pauses(monkeypatch):
     return made
 
 
-def test_rate_limited_request_is_repeated_once_after_a_pause(pauses):
-    responses = [httpx.Response(429), reply("Ответ.")]
+@pytest.mark.parametrize("status", [429, 503])
+def test_busy_provider_is_asked_once_more_after_a_pause(pauses, status):
+    responses = [httpx.Response(status), reply("Ответ.")]
 
     assert run_llm(lambda request: responses.pop(0)) == "Ответ."
     assert pauses == [llm.RETRY_PAUSE_SECONDS]
 
 
-def test_second_429_is_busy_without_more_retries(pauses):
+@pytest.mark.parametrize("statuses", [(429, 429), (503, 503), (429, 503), (503, 429)])
+def test_second_refusal_is_busy_without_more_retries(pauses, statuses):
     sent = []
 
     def provider(request):
         sent.append(request)
-        return httpx.Response(429)
+        return httpx.Response(statuses[len(sent) - 1])
 
     with pytest.raises(LlmBusy):
         run_llm(provider)

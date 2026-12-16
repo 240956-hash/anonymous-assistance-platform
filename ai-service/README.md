@@ -63,9 +63,9 @@ How a question is handled:
    app. The LLM is not called.
 7. Otherwise the LLM gets the question and the article texts and is told to
    answer only from them, citing article numbers. If the provider is down or
-   slower than 10 s: `503`. If the provider's own rate limit is exceeded
-   (`429`), the request is repeated once after 2 s, then `503` with a request
-   to try again in a minute.
+   slower than 10 s: `503`. If the provider is over its limit
+   (`429`) or overloaded (`503`), the request is repeated once after 2 s, then
+   `503` with a request to try again in a minute.
 
 What never leaves the service or reaches the logs:
 
@@ -110,9 +110,11 @@ short requests:
 | `gemini-3.5-flash-lite` | 13 of 22 questions, 7 of 8 short requests |
 | `gemini-flash-latest` | 3 of 8 short requests |
 
-The rest were `503` ("high demand") from Google or timeouts. Google may shut
-`gemini-3.1-flash-lite` down from 2027-05-07 and names `gemini-3.5-flash-lite`
-as its replacement (https://ai.google.dev/gemini-api/docs/deprecations).
+The rest were `503` ("high demand") from Google or timeouts.
+
+`gemini-3.1-flash-lite` is free and may be shut down by Google no earlier than
+2027-05-07 (https://ai.google.dev/gemini-api/docs/deprecations). The
+replacement is `gemini-3.5-flash-lite`, set through `LLM_MODEL`.
 
 ## Gemini and user data
 

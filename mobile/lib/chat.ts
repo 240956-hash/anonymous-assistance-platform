@@ -1,4 +1,5 @@
 import { keepConnected } from './connection';
+import { isUnlocked, onLockChange } from './lock';
 import {
   type AssistanceRequest,
   type ChatMessage,
@@ -83,12 +84,23 @@ export function openChat(requestId: string, onChange: (state: ChatState) => void
     onLive: (live) => update({ live }),
   });
 
+  function close() {
+    closed = true;
+    stopLockListener();
+    stop();
+  }
+
+  // After leaving the app the screen may stay until the app comes back, so
+  // it cannot be relied on to close the chat.
+  const stopLockListener = onLockChange(() => {
+    if (!isUnlocked()) {
+      close();
+    }
+  });
+
   return {
     reload: () => load().catch(() => {}),
-    close: () => {
-      closed = true;
-      stop();
-    },
+    close,
   };
 }
 

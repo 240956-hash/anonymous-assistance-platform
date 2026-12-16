@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 
 import { type ChatState, openChat } from '../lib/chat';
 import type { ChannelStatus } from '../lib/connection';
+import { lock, unlock } from '../lib/lock';
 import type { AssistanceRequest, ChatMessage, RequestEvents } from '../lib/requests';
 
 jest.mock('expo-network', () => ({
@@ -13,6 +14,7 @@ let mockRequest: AssistanceRequest | null;
 let mockMessages: ChatMessage[];
 let mockOffline: boolean;
 const mockChannels: RequestEvents[] = [];
+let mockOpen = 0;
 
 jest.mock('../lib/requests', () => ({
   getRequest: jest.fn(async () => {
@@ -25,7 +27,10 @@ jest.mock('../lib/requests', () => ({
   }),
   subscribeToRequest: (_id: string, events: RequestEvents) => {
     mockChannels.push(events);
-    return () => {};
+    mockOpen += 1;
+    return () => {
+      mockOpen -= 1;
+    };
   },
 }));
 
@@ -67,6 +72,8 @@ beforeEach(() => {
   mockMessages = [message('a', '01')];
   mockOffline = false;
   mockChannels.length = 0;
+  mockOpen = 0;
+  unlock();
 });
 
 afterEach(() => {
@@ -164,6 +171,20 @@ test('a deleted request is missing', async () => {
   open();
   await settle();
   expect(state.phase).toBe('missing');
+});
+
+test('locking the platform closes the chat at once, before its screen is gone', async () => {
+  open();
+  report('SUBSCRIBED');
+  await settle();
+  expect(mockOpen).toBe(1);
+  const before = state;
+  lock();
+  expect(mockOpen).toBe(0);
+  channel().onMessage(message('b', '02'));
+  await jest.advanceTimersByTimeAsync(60_000);
+  expect(mockOpen).toBe(0);
+  expect(state).toBe(before);
 });
 
 test('a closed chat reports nothing', async () => {

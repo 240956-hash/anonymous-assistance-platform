@@ -7,6 +7,9 @@ import { Linking } from 'react-native';
 
 export const POLICE = '102';
 export const EMERGENCY = '112';
+// The sources of these two are in README.md.
+export const FAMILY_CENTRE = '111';
+export const HELPLINE = '150';
 
 export function telUrl(phone: string): string {
   return `tel:${phone}`;

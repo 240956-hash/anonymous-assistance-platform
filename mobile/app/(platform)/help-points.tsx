@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '../../components/button';
-import { EMERGENCY, openLink, POLICE, telUrl } from '../../lib/sos';
+import { EMERGENCY, FAMILY_CENTRE, HELPLINE, openLink, POLICE, telUrl } from '../../lib/sos';
 import { PALETTES } from '../../lib/theme';
 
 const colors = PALETTES.light;
@@ -10,6 +10,14 @@ const colors = PALETTES.light;
 const PHONES = [
   { phone: POLICE, name: 'Полиция' },
   { phone: EMERGENCY, name: 'Единая служба спасения' },
+  {
+    phone: FAMILY_CENTRE,
+    name: 'Контакт-центр по вопросам семьи, женщин и детей. Круглосуточно.',
+  },
+  {
+    phone: HELPLINE,
+    name: 'Национальный телефон доверия для людей, подвергшихся насилию. Круглосуточно.',
+  },
 ];
 
 // Placeholder of the yellow SOS level (AAP-69): the list of help points comes
@@ -63,6 +71,7 @@ const styles = StyleSheet.create({
   },
   name: {
     fontSize: 17,
+    lineHeight: 24,
     color: colors.text,
   },
   error: {

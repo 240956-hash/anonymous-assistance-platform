@@ -124,8 +124,11 @@ four the user's words and the law's words differ («следит», «заста
 search in Postgres (`to_tsvector('russian', ...)`) did not find the expected
 article for any of them, so a hybrid search was not added. The next step is
 on the AI lawyer side (AAP-46): rewrite the user's question into legal terms
-with the LLM before the search, and measure it on the 30 questions of AAP-59.
+with the LLM before the search, and measure it on these 13 questions.
 
-These questions only check the search. The 30 questions for judging the AI
-lawyer's answers are a separate set (AAP-59) and are not used to tune the
-prompt.
+The question rewriting, the prompt and the similarity threshold are tuned only
+on these 13 questions. The 30 questions for judging the AI lawyer's answers
+are a separate set (AAP-59, `docs/evaluation/ai-lawyer-questions.md`). It is
+used once, for the final measurement in AAP-62, and never for tuning. If
+anything is changed after that measurement, a repeated result is marked as not
+independent.

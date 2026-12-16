@@ -57,8 +57,8 @@ How a question is handled:
    search, so `sos` comes back even with `413`, `429` and `503`. The app shows
    the SOS screen whenever `sos` is `true`.
 5. The question becomes a vector and `match_law_chunks` returns up to 5
-   articles with similarity of at least 0.75 (`MIN_SIMILARITY`, to be tuned on
-   the control questions of AAP-45 and AAP-62).
+   articles with similarity of at least 0.75 (`MIN_SIMILARITY`, tuned only on
+   the 13 control questions, AAP-45 and AAP-46).
 6. No suitable article: the answer says so and points to the lawyer in the
    app. Groq is not called.
 7. Otherwise Groq (`llama-3.3-70b-versatile`) gets the question and the article

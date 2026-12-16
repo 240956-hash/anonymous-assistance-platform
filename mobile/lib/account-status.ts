@@ -6,6 +6,7 @@ import { deleteAccount, getAccount, type NewAccount, registerAccount } from './a
 import { isUnlocked, lock, onLockChange } from './lock';
 import { clearOutbox } from './outbox';
 import { supabase } from './supabase';
+import { deleteContact } from './trusted-contact';
 
 // Whether this device has an account (AAP-68). Checked every time the
 // platform opens and kept only in memory, and only while the platform is
@@ -139,6 +140,12 @@ export async function removeAccount(): Promise<void> {
     await SecureStore.deleteItemAsync(NEW_ACCOUNT_KEY);
   } catch {
     // Normally deleted long ago, after the confirmation.
+  }
+  try {
+    await deleteContact();
+  } catch {
+    // The account is gone already, so the platform is locked anyway. The
+    // contact can still be deleted on its own screen.
   }
   await clearOutbox();
   lock();

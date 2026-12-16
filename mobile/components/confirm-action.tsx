@@ -14,6 +14,8 @@ type Props = {
   failedTo: string;
   // For an action that deletes something.
   danger?: boolean;
+  // For an action on the phone itself: its error does not mention internet.
+  local?: boolean;
   // Does it and leaves this screen, or throws.
   onConfirm: () => Promise<void>;
   onCancel: () => void;
@@ -28,6 +30,7 @@ export function ConfirmAction({
   confirmTitle,
   failedTo,
   danger = false,
+  local = false,
   onConfirm,
   onCancel,
 }: Props) {
@@ -54,7 +57,10 @@ export function ConfirmAction({
         <Text style={styles.text}>{text}</Text>
         {failed && (
           <Text style={styles.error} accessibilityLiveRegion="polite">
-            Не удалось {failedTo}. Проверьте подключение к интернету и попробуйте ещё раз.
+            Не удалось {failedTo}.{' '}
+            {local
+              ? 'Попробуйте ещё раз.'
+              : 'Проверьте подключение к интернету и попробуйте ещё раз.'}
           </Text>
         )}
       </View>

@@ -14,10 +14,7 @@ const PHONES = [
     phone: FAMILY_CENTRE,
     name: 'Контакт-центр по вопросам семьи, женщин и детей. Круглосуточно.',
   },
-  {
-    phone: HELPLINE,
-    name: 'Национальный телефон доверия для людей, подвергшихся насилию. Круглосуточно.',
-  },
+  { phone: HELPLINE, name: 'Телефон доверия' },
 ];
 
 // Placeholder of the yellow SOS level (AAP-69): the list of help points comes

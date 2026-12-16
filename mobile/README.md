@@ -55,7 +55,7 @@ the user confirms the call or sends the SMS there.
 |---|---|---|
 | 102, 112 | Police, emergency services | [gov.kz](https://www.gov.kz/situations/677/1457?lang=ru) |
 | 111 | Contact centre for family, women and children, round the clock | [gov.kz](https://www.gov.kz/situations/677/1457?lang=ru) |
-| 150 | National helpline for people affected by violence, round the clock | [gov.kz](https://www.gov.kz/situations/677/1396?lang=ru) for the number, [UNFPA Kazakhstan](https://kazakhstan.unfpa.org/sites/default/files/pub-pdf/COVID-19%20GBV%20%281%29%20%2811%29%20%281%29.pdf) for the hours |
+| 150 | Helpline | [gov.kz](https://www.gov.kz/situations/677/1396?lang=ru) |
 
 General information on protection from domestic violence:
 [gov.kz](https://www.gov.kz/situations/734/intro?lang=en).

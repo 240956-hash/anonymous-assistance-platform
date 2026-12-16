@@ -1,10 +1,11 @@
 import { Link, router } from 'expo-router';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '../../components/button';
 import { ConnectionError } from '../../components/connection-error';
+import { SosButton } from '../../components/sos-button';
 import { checkAccount, useAccountStatus } from '../../lib/account-status';
-import { PALETTES, SOS_COLORS } from '../../lib/theme';
+import { PALETTES } from '../../lib/theme';
 
 const colors = PALETTES.light;
 
@@ -21,17 +22,9 @@ export default function HomeScreen() {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.container}>
-      {/* Always here: SOS works without internet and without the account,
-          also while the rest is not available (AAP-69). */}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="SOS, срочная помощь"
-        onPress={() => router.push('/sos')}
-        style={({ pressed }) => [styles.sos, pressed && styles.pressed]}
-      >
-        <Text style={styles.sosTitle}>SOS</Text>
-        <Text style={styles.sosText}>Срочная помощь</Text>
-      </Pressable>
+      {/* Always here: SOS works without internet, also while the rest is not
+          available (AAP-69). */}
+      <SosButton onPress={() => router.push('/sos')} />
       {status === 'ready' ? (
         <Sections />
       ) : (
@@ -78,24 +71,6 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     padding: 16,
     gap: 12,
-  },
-  sos: {
-    alignItems: 'center',
-    padding: 20,
-    borderRadius: 20,
-    backgroundColor: SOS_COLORS.red.background,
-  },
-  pressed: {
-    opacity: 0.7,
-  },
-  sosTitle: {
-    fontSize: 32,
-    fontWeight: '700',
-    color: SOS_COLORS.red.text,
-  },
-  sosText: {
-    fontSize: 16,
-    color: SOS_COLORS.red.text,
   },
   center: {
     flexGrow: 1,

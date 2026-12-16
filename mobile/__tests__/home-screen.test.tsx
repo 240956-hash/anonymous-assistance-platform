@@ -1,0 +1,78 @@
+import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
+import { act } from 'react';
+import { createRoot, type Root, type TestInstance } from 'test-renderer';
+
+import HomeScreen from '../app/(platform)/home';
+import type { AccountStatus } from '../lib/account-status';
+
+let mockStatus: AccountStatus;
+let mockChecks: number;
+let mockRoutes: string[];
+
+jest.mock('../lib/account-status', () => ({
+  useAccountStatus: () => mockStatus,
+  checkAccount: async () => void (mockChecks += 1),
+}));
+
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  getItem: async () => null,
+  setItem: async () => {},
+}));
+
+jest.mock('expo-router', () => ({
+  Link: 'Text',
+  router: { push: (route: string) => mockRoutes.push(route) },
+}));
+
+const SOS = 'SOS, срочная помощь';
+
+let root: Root;
+
+function labelled(label: string): TestInstance[] {
+  return root.container.queryAll((node) => node.props.accessibilityLabel === label);
+}
+
+async function press(label: string) {
+  const [button] = labelled(label);
+  await act(async () => button.props.onClick({ stopPropagation: () => {} }));
+}
+
+async function show(status: AccountStatus) {
+  mockStatus = status;
+  await act(async () => root.render(<HomeScreen />));
+}
+
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  mockChecks = 0;
+  mockRoutes = [];
+  root = createRoot({ textComponentTypes: ['Text', 'RCTText'] });
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+});
+
+// Without internet the account check fails, and SOS must still open.
+test.each<AccountStatus>(['checking', 'failed', 'ready'])(
+  'SOS opens while the account is %s',
+  async (status) => {
+    await show(status);
+    await press(SOS);
+    expect(mockRoutes).toEqual(['/sos']);
+  },
+);
+
+test.each<AccountStatus>(['checking', 'failed'])(
+  'the sections that need the account are hidden while it is %s',
+  async (status) => {
+    await show(status);
+    expect(labelled('Новое обращение')).toHaveLength(0);
+  },
+);
+
+test('without a connection the check can be repeated', async () => {
+  await show('failed');
+  await press('Повторить');
+  expect(mockChecks).toBe(1);
+});

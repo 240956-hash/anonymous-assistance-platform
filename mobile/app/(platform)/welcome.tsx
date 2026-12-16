@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '../../components/button';
 import { ConnectionError } from '../../components/connection-error';
 import { NewAccountView } from '../../components/new-account';
+import { SosButton } from '../../components/sos-button';
 import { confirmNewAccount, createAccount, getNewAccount } from '../../lib/account-status';
 import type { NewAccount } from '../../lib/auth';
 import { PALETTES } from '../../lib/theme';
@@ -45,6 +46,8 @@ export default function WelcomeScreen() {
   return (
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
+        {/* Only the calls: they need no account (AAP-69). */}
+        <SosButton onPress={() => router.push('/emergency')} />
         <View style={styles.top}>
           <Text style={styles.title} accessibilityRole="header">
             Добро пожаловать
@@ -88,6 +91,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 32,
     padding: 24,
+    // The SOS button stays clear of the quick exit button.
+    paddingTop: 64,
   },
   top: {
     flex: 1,

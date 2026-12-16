@@ -1,5 +1,7 @@
 import { beforeEach, expect, jest, test } from '@jest/globals';
 
+import { loadContact, saveContact } from '../lib/trusted-contact';
+
 type StatusModule = typeof import('../lib/account-status');
 type LockModule = typeof import('../lib/lock');
 type OutboxModule = typeof import('../lib/outbox');
@@ -113,6 +115,27 @@ test('nothing of the account stays on the phone', async () => {
   expect(mockEncrypted.size).toBe(0);
   expect(outbox.getOutbox()).toEqual([]);
   expect(mockSecure.has('new_account')).toBe(false);
+});
+
+test('the trusted contact is erased with the account', async () => {
+  await saveContact({ name: 'Тест', phone: '+77010000000', text: 'text' });
+  await accountStatus.removeAccount();
+  expect(await loadContact()).toBeNull();
+  expect(mockSecure.size).toBe(0);
+});
+
+test('without a connection the trusted contact stays with the account', async () => {
+  await saveContact({ name: 'Тест', phone: '+77010000000', text: 'text' });
+  mockAnswers = [{ deletes: false, result: OFFLINE }];
+  await expect(accountStatus.removeAccount()).rejects.toThrow();
+  expect(await loadContact()).not.toBeNull();
+});
+
+test('after the deletion the phone does not know the account any more', async () => {
+  expect(accountStatus.isAccountKnown()).toBe(true);
+  await accountStatus.removeAccount();
+  await nextVisit();
+  expect(accountStatus.isAccountKnown()).toBe(false);
 });
 
 test('the calculator code stays', async () => {

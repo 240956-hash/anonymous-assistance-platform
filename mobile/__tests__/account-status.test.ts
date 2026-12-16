@@ -113,6 +113,99 @@ test('an account that becomes ready after quick exit is not kept', () => {
   expect(accountStatus.getAccountStatus()).toBe('checking');
 });
 
+// Without internet home and SOS open only on a phone that has an account
+// (AAP-69).
+describe('an account on this phone', () => {
+  const SESSION = { data: { session: {} }, error: null };
+
+  async function visit() {
+    lock.lock();
+    lock.unlock();
+    await accountStatus.checkAccount();
+  }
+
+  function online(account: object | null) {
+    getSession.mockResolvedValueOnce(SESSION);
+    getAccount.mockResolvedValueOnce(account);
+  }
+
+  function offline() {
+    getSession.mockResolvedValueOnce(SESSION);
+    getAccount.mockRejectedValueOnce(new Error('Account check failed'));
+  }
+
+  test('is not known on the first run', async () => {
+    await visit();
+    expect(accountStatus.getAccountStatus()).toBe('none');
+    expect(accountStatus.isAccountKnown()).toBe(false);
+  });
+
+  test('is not known without internet when only the session is there', async () => {
+    // The app signed in, but the registration did not go through.
+    offline();
+    await visit();
+    expect(accountStatus.getAccountStatus()).toBe('failed');
+    expect(accountStatus.isAccountKnown()).toBe(false);
+  });
+
+  test('is known without internet after a visit with internet', async () => {
+    online({ publicId: 'ABCD' });
+    await visit();
+    expect(accountStatus.isAccountKnown()).toBe(true);
+    offline();
+    await visit();
+    expect(accountStatus.getAccountStatus()).toBe('failed');
+    expect(accountStatus.isAccountKnown()).toBe(true);
+  });
+
+  test('is known before the server answers', async () => {
+    online({ publicId: 'ABCD' });
+    await visit();
+    lock.lock();
+    expect(accountStatus.isAccountKnown()).toBe(false);
+
+    getSession.mockImplementationOnce(() => new Promise(() => {}));
+    lock.unlock();
+    void accountStatus.checkAccount();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(accountStatus.getAccountStatus()).toBe('checking');
+    expect(accountStatus.isAccountKnown()).toBe(true);
+  });
+
+  test('is known after recovery', async () => {
+    await visit();
+    accountStatus.accountReady();
+    expect(accountStatus.isAccountKnown()).toBe(true);
+    offline();
+    await visit();
+    expect(accountStatus.isAccountKnown()).toBe(true);
+  });
+
+  test('is forgotten when the server has no account for this phone', async () => {
+    online({ publicId: 'ABCD' });
+    await visit();
+    online(null);
+    await visit();
+    expect(accountStatus.getAccountStatus()).toBe('none');
+    expect(accountStatus.isAccountKnown()).toBe(false);
+    offline();
+    await visit();
+    expect(accountStatus.isAccountKnown()).toBe(false);
+  });
+
+  test('is known only after its ID and phrase are confirmed', async () => {
+    registerAccount.mockResolvedValueOnce({ publicId: 'ABCD', phrase: 'phrase' });
+    await visit();
+    await accountStatus.createAccount();
+    expect(accountStatus.isAccountKnown()).toBe(false);
+    await accountStatus.confirmNewAccount();
+    expect(accountStatus.isAccountKnown()).toBe(true);
+    offline();
+    await visit();
+    expect(accountStatus.isAccountKnown()).toBe(true);
+  });
+});
+
 describe('new account', () => {
   const ACCOUNT = {
     publicId: 'ABCD-EFGH-JKLM',

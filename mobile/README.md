@@ -44,6 +44,37 @@ On first run the platform shows the new account's ID and phrase. Until
 leaving the app does not lose them: the next visit by code opens the same
 screen. Then they are deleted from the phone.
 
+«SOS» on the home screen has three levels. Red opens the dialer with 102 (112,
+111 and 150 are next to it), orange opens an SMS to the trusted contact with a
+ready text, and yellow opens the help points, for now a placeholder with the
+same four numbers. The app only opens the dialer or the messaging app through
+`tel:` and `sms:` links, without call, SMS, contacts or location permissions;
+the user confirms the call or sends the SMS there.
+
+| Number | What it is | Source |
+|---|---|---|
+| 102, 112 | Police, emergency services | [gov.kz](https://www.gov.kz/situations/677/1457?lang=ru) |
+| 111 | Contact centre for family, women and children, round the clock | [gov.kz](https://www.gov.kz/situations/677/1457?lang=ru) |
+| 150 | Helpline | [gov.kz](https://www.gov.kz/situations/677/1396?lang=ru) |
+
+General information on protection from domestic violence:
+[gov.kz](https://www.gov.kz/situations/734/intro?lang=en).
+
+SOS works without internet. On a phone that already has an account, home and
+SOS open at once, before the server answers and after a connection error; the
+other sections wait for the server. SecureStore keeps only a mark that the
+phone has an account, and it is erased with the account. Without an account,
+«SOS» on the welcome screen opens only the red level; the trusted contact and
+the rest of the platform need an account.
+
+The trusted contact (a name, a phone and the text of the SMS) is typed by hand
+and kept only on the phone, encrypted in SecureStore. It is never sent to the
+server or logged. It can be deleted on its screen, and deleting the account
+erases it too.
+
+When testing SOS, never start a call to these numbers: check only that the
+dialer opens with the number.
+
 «Новое обращение» and «Мои обращения» on the home screen open the requests to
 a specialist and their chats. The phone makes the ID of every request and
 message, so a second tap or a retry after a lost connection does not create a

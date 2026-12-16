@@ -1,11 +1,16 @@
 import { Link, router } from 'expo-router';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '../../components/button';
+import { ConnectionError } from '../../components/connection-error';
+import { SosButton } from '../../components/sos-button';
+import { checkAccount, useAccountStatus } from '../../lib/account-status';
+import { PALETTES } from '../../lib/theme';
+
+const colors = PALETTES.light;
 
 // Placeholders: each section gets its own screen in a later task.
 const SECTIONS = [
-  'SOS',
   'AI-юрист',
   'Пункты помощи',
   'Инструкции',
@@ -13,8 +18,31 @@ const SECTIONS = [
 ];
 
 export default function HomeScreen() {
+  const status = useAccountStatus();
+
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.container}>
+      {/* Always here: SOS works without internet, also while the rest is not
+          available (AAP-69). */}
+      <SosButton onPress={() => router.push('/sos')} />
+      {status === 'ready' ? (
+        <Sections />
+      ) : (
+        <View style={styles.center}>
+          {status === 'failed' ? (
+            <ConnectionError onRetry={checkAccount} />
+          ) : (
+            <ActivityIndicator size="large" color={colors.equals} />
+          )}
+        </View>
+      )}
+    </ScrollView>
+  );
+}
+
+function Sections() {
+  return (
+    <>
       <Button title="Новое обращение" onPress={() => router.push('/new-request')} />
       <Button title="Мои обращения" secondary onPress={() => router.push('/requests')} />
       {SECTIONS.map((title) => (
@@ -30,7 +58,7 @@ export default function HomeScreen() {
           Удалить аккаунт
         </Link>
       </View>
-    </ScrollView>
+    </>
   );
 }
 
@@ -43,6 +71,11 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     padding: 16,
     gap: 12,
+  },
+  center: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    padding: 16,
   },
   item: {
     padding: 16,

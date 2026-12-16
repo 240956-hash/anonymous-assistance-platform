@@ -19,13 +19,22 @@ type Props = {
   value: string;
   onChangeText: (text: string) => void;
   editable?: boolean;
+  maxLength?: number;
   style?: StyleProp<TextStyle>;
 };
 
-// A field for the text of a request or a message. The keyboard gets no
+// A field for the text of a request, a message or an SMS. The keyboard gets no
 // suggestions and does not learn the text, and autofill does not save it
 // (threat model P9). Some keyboards ignore this.
-export function TextArea({ label, placeholder, value, onChangeText, editable, style }: Props) {
+export function TextArea({
+  label,
+  placeholder,
+  value,
+  onChangeText,
+  editable,
+  maxLength = MAX_TEXT_LENGTH,
+  style,
+}: Props) {
   const input = useRef<TextInputInstance>(null);
   const selection = useRef<{ start: number; end: number } | null>(null);
   // Where the cursor goes once the added line break is in the field: Android
@@ -40,7 +49,7 @@ export function TextArea({ label, placeholder, value, onChangeText, editable, st
   }, [value]);
 
   function addNewLine(text: string) {
-    const next = insertNewLine(text, selection.current, MAX_TEXT_LENGTH);
+    const next = insertNewLine(text, selection.current, maxLength);
     if (next !== text) {
       cursor.current = (selection.current?.start ?? text.length) + 1;
       onChangeText(next);
@@ -64,7 +73,7 @@ export function TextArea({ label, placeholder, value, onChangeText, editable, st
         selection.current = nativeEvent.selection;
       }}
       multiline
-      maxLength={MAX_TEXT_LENGTH}
+      maxLength={maxLength}
       textAlignVertical="top"
       accessibilityLabel={label}
       placeholder={placeholder}

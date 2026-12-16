@@ -62,10 +62,24 @@ How a question is handled:
 6. No suitable article: the answer says so and points to the lawyer in the
    app. The LLM is not called.
 7. Otherwise the LLM gets the question and the article texts and is told to
-   answer only from them, citing article numbers. If the provider is down or
-   slower than 10 s: `503`. If the provider is over its limit
-   (`429`) or overloaded (`503`), the request is repeated once after 2 s, then
-   `503` with a request to try again in a minute.
+   answer only from them, citing article numbers. If it gives no usable
+   answer, `/ask` returns `503`; see "Time limits and the repeated request".
+
+Time limits and the repeated request:
+
+- All work with the LLM provider for one question fits into 13 s
+  (`LLM_TIMEOUT_SECONDS`), counted from the start of the first request. There
+  are never more than two requests.
+- The first request may take up to 7 s (`LLM_FIRST_ATTEMPT_SECONDS`). Usually
+  the answer comes in 1–4 s, but some requests hang, so after a timeout the
+  question is sent once more at once, with the rest of the 13 s.
+- If the provider is over its limit (`429`) or overloaded (`503`), the request
+  is repeated once after a pause of 2 s, also with the rest of the 13 s.
+- If less than 3 s would be left for the second request, it is not sent and
+  the error comes at once.
+- After `429` or `503` from the provider the app gets `503` with a request to
+  try again in a minute. After timeouts and other errors it gets `503` saying
+  that the AI lawyer is unavailable. Other errors are not repeated.
 
 What never leaves the service or reaches the logs:
 

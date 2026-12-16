@@ -8,6 +8,7 @@ texts, nothing else: no user ID, token, IP address or chat history.
 from __future__ import annotations
 
 import asyncio
+from time import monotonic
 
 import httpx
 
@@ -16,6 +17,7 @@ from app.retrieval import Article
 
 MAX_ARTICLE_CHARS = 4000
 RETRY_PAUSE_SECONDS = 2.0
+MIN_RETRY_SECONDS = 3.0  # with less time left a second request is pointless
 BUSY_STATUSES = (429, 503)  # rate limit, provider overloaded
 
 SYSTEM_PROMPT = """Ты помогаешь людям, пострадавшим от домашнего насилия в Казахстане, понять, что говорит закон.
@@ -33,7 +35,7 @@ class LlmError(Exception):
 
 
 class LlmBusy(LlmError):
-    """The provider was still over its limit or overloaded after a retry."""
+    """The provider is over its limit or overloaded, and a retry did not help."""
 
 
 def build_messages(question: str, articles: list[Article]) -> list[dict[str, str]]:
@@ -45,8 +47,10 @@ def build_messages(question: str, articles: list[Article]) -> list[dict[str, str
     return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
 
 
-async def _request(http: httpx.AsyncClient, settings: Settings, messages: list[dict[str, str]]) -> httpx.Response:
-    return await http.post(
+async def _attempt(http: httpx.AsyncClient, settings: Settings, messages: list[dict[str, str]],
+                   seconds: float) -> httpx.Response | None:
+    """One request to the provider. Returns None if it took longer than seconds."""
+    request = http.post(
         f"{settings.llm_base_url}/chat/completions",
         json={
             "model": settings.llm_model,
@@ -55,18 +59,43 @@ async def _request(http: httpx.AsyncClient, settings: Settings, messages: list[d
             "max_tokens": 700,
         },
         headers={"Authorization": f"Bearer {settings.llm_api_key}"},
-        timeout=settings.llm_timeout_seconds,
+        timeout=seconds,
     )
+    try:
+        # httpx applies its timeout to connecting and to each read separately,
+        # so the whole attempt needs a limit of its own.
+        return await asyncio.wait_for(request, seconds)
+    except (httpx.TimeoutException, asyncio.TimeoutError):
+        return None
+
+
+async def _ask_twice(http: httpx.AsyncClient, settings: Settings,
+                     messages: list[dict[str, str]]) -> httpx.Response:
+    """At most two requests, all within llm_timeout_seconds from the first one."""
+    budget = settings.llm_timeout_seconds
+    deadline = monotonic() + budget
+    response = await _attempt(http, settings, messages, min(settings.llm_first_attempt_seconds, budget))
+    if response is not None and response.status_code not in BUSY_STATUSES:
+        return response
+
+    # A refusal needs a pause; after a timeout the provider had time enough.
+    failure = LlmError("timeout") if response is None else LlmBusy(str(response.status_code))
+    pause = 0.0 if response is None else RETRY_PAUSE_SECONDS
+    if deadline - monotonic() - pause < MIN_RETRY_SECONDS:
+        raise failure
+    if pause:
+        await asyncio.sleep(pause)
+    response = await _attempt(http, settings, messages, deadline - monotonic())
+    if response is None:
+        raise failure
+    if response.status_code in BUSY_STATUSES:
+        raise LlmBusy(str(response.status_code))
+    return response
 
 
 async def ask_llm(http: httpx.AsyncClient, settings: Settings, messages: list[dict[str, str]]) -> str:
     try:
-        response = await _request(http, settings, messages)
-        if response.status_code in BUSY_STATUSES:
-            await asyncio.sleep(RETRY_PAUSE_SECONDS)
-            response = await _request(http, settings, messages)
-            if response.status_code in BUSY_STATUSES:
-                raise LlmBusy(str(response.status_code))
+        response = await _ask_twice(http, settings, messages)
         response.raise_for_status()
         answer = response.json()["choices"][0]["message"]["content"]
     except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as error:

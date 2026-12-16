@@ -42,6 +42,9 @@ MAX_BODY_BYTES = 16_384
 
 log = logging.getLogger("aap.ai")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+# Both write a line with the address of Supabase or the LLM for every call.
+for name in ("httpx", "httpcore"):
+    logging.getLogger(name).setLevel(logging.WARNING)
 
 
 @asynccontextmanager

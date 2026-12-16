@@ -15,6 +15,7 @@ on:
         default: all
         options:
           - all
+          - ai
           - auth
           - chat
           - deletion
@@ -72,3 +73,9 @@ jobs:
           LAWYER_PASSWORD: ${{ secrets.TEST_LAWYER_PASSWORD }}
           PSYCH_PASSWORD: ${{ secrets.TEST_PSYCHOLOGIST_PASSWORD }}
         run: node scripts/check-specialist.mjs
+
+      - name: AI lawyer on Render (AAP-46)
+        if: ${{ !cancelled() && (inputs.check == 'all' || inputs.check == 'ai') }}
+        env:
+          AI_LAWYER_URL: ${{ secrets.AI_LAWYER_URL }}
+        run: node scripts/check-ai.mjs

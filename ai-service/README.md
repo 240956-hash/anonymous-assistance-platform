@@ -89,35 +89,48 @@ OpenAI-compatible `/chat/completions` works without code changes:
 | Variable | Now | What it is |
 |---|---|---|
 | `LLM_API_KEY` | secret | Key of the provider |
-| `LLM_BASE_URL` | `https://api.mistral.ai/v1` | API address without `/chat/completions` |
-| `LLM_MODEL` | `mistral-small-latest` | Model name |
+| `LLM_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai` | API address without `/chat/completions` |
+| `LLM_MODEL` | `gemini-3.1-flash-lite` | Model name |
 
 To try another model without editing `.env`, set the variable in the command:
 
 ```
-LLM_MODEL=mistral-medium-latest uvicorn app.main:app
+LLM_MODEL=gemini-3.5-flash-lite uvicorn app.main:app
 ```
 
-The Mistral account needs API access: without pay-as-you-go or a suitable
-plan every request gets `402` (code 2314), and `/ask` answers `503`.
+The key is created in Google AI Studio. Keys of the new format (`AQ.`) work
+with this address.
 
-## Mistral and user data
+Models tried on 2026-12-16 on the free tier with the control questions and
+short requests:
 
-Checked on 2026-12-16 in the Mistral help center and docs:
+| Model | Requests answered within 10 s |
+|---|---|
+| `gemini-3.1-flash-lite` | 13 of 14 questions, 8 of 8 short requests |
+| `gemini-3.5-flash-lite` | 13 of 22 questions, 7 of 8 short requests |
+| `gemini-flash-latest` | 3 of 8 short requests |
 
-- In free mode Mistral may use inputs and outputs to train its models. On any
-  plan this can be turned off: Admin panel → Privacy → "Anonymous improvement
-  data"
-  (https://help.mistral.ai/en/articles/455207-can-i-opt-out-of-my-input-or-output-data-being-used-for-training).
-- Zero Data Retention exists only with pay-as-you-go. It is requested from
-  support, and Mistral may refuse
-  (https://help.mistral.ai/en/articles/347612-can-i-activate-zero-data-retention-zdr).
-- Not found in the pages checked: how many days API requests are kept and in
-  which region.
+The rest were `503` ("high demand") from Google or timeouts. Google may shut
+`gemini-3.1-flash-lite` down from 2027-05-07 and names `gemini-3.5-flash-lite`
+as its replacement (https://ai.google.dev/gemini-api/docs/deprecations).
 
-Before real users ask questions, turn the training toggle off in the project's
-account. The question is sent without anything that identifies the user. When
-the provider changes, check its rules again and update this section.
+## Gemini and user data
+
+Checked on 2026-12-16 in the Gemini API terms
+(https://ai.google.dev/gemini-api/terms) and pricing
+(https://ai.google.dev/gemini-api/docs/pricing):
+
+- The project uses the free tier. There Google may use questions and answers
+  to improve its products, and human reviewers may read them. The terms say
+  not to submit sensitive, confidential or personal information.
+- On the paid tier prompts and answers are not used to improve products.
+  Google logs them for a limited time to detect violations; the number of days
+  was not found in these pages.
+
+Questions about domestic violence are sensitive even without a name, so the
+free tier is only for development and demos with made-up questions. Before
+real users ask questions, turn on billing for the Google project. When the
+provider changes, check its rules again and update this section.
 
 ## Deploy on Render
 

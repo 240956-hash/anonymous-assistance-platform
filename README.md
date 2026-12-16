@@ -30,7 +30,7 @@ Each folder has its own README with setup steps and an `.env.example`.
 
 - Supabase: PostgreSQL, Row Level Security, anonymous sign-in, Realtime, pgvector
 - Mobile: React Native with Expo, APK built with EAS and published in GitHub Releases
-- AI lawyer: FastAPI, retrieval over laws from adilet.zan.kz, LLM via Mistral (any OpenAI-compatible API)
+- AI lawyer: FastAPI, retrieval over laws from adilet.zan.kz, LLM via Gemini (any OpenAI-compatible API)
 - Specialist web: React on Vercel
 
 ## Keys

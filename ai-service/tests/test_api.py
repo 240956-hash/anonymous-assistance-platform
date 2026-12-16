@@ -129,6 +129,17 @@ def test_llm_down_is_503_with_sos(client, monkeypatch):
     assert response.status_code == 503 and response.json()["sos"] is True
 
 
+def test_llm_rate_limit_is_503_asking_to_try_later(client, monkeypatch):
+    async def busy(http, settings, messages):
+        raise llm.LlmBusy("429")
+
+    monkeypatch.setattr(llm, "ask_llm", busy)
+    response = ask(client, "он угрожает ножом")
+    assert response.status_code == 503 and response.json()["sos"] is True
+    assert "через минуту" in response.json()["detail"]
+    assert client.get("/health").status_code == 200
+
+
 def test_auth_server_down_is_503(client, monkeypatch):
     async def down(http, settings, token):
         raise httpx.ConnectError("down")

@@ -7,12 +7,15 @@ texts, nothing else: no user ID, token, IP address or chat history.
 
 from __future__ import annotations
 
+import asyncio
+
 import httpx
 
 from app.config import Settings
 from app.retrieval import Article
 
 MAX_ARTICLE_CHARS = 4000
+RETRY_PAUSE_SECONDS = 2.0
 
 SYSTEM_PROMPT = """Ты помогаешь людям, пострадавшим от домашнего насилия в Казахстане, понять, что говорит закон.
 Правила:
@@ -28,6 +31,10 @@ class LlmError(Exception):
     """The provider did not answer in time or answered with an error."""
 
 
+class LlmBusy(LlmError):
+    """The provider's rate limit was still exceeded after a retry."""
+
+
 def build_messages(question: str, articles: list[Article]) -> list[dict[str, str]]:
     blocks = [
         f"[{i}] {a.law_name}, статья {a.article}. {a.title}\n{a.text[:MAX_ARTICLE_CHARS]}"
@@ -37,19 +44,28 @@ def build_messages(question: str, articles: list[Article]) -> list[dict[str, str
     return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
 
 
+async def _request(http: httpx.AsyncClient, settings: Settings, messages: list[dict[str, str]]) -> httpx.Response:
+    return await http.post(
+        f"{settings.llm_base_url}/chat/completions",
+        json={
+            "model": settings.llm_model,
+            "messages": messages,
+            "temperature": 0.2,
+            "max_tokens": 700,
+        },
+        headers={"Authorization": f"Bearer {settings.llm_api_key}"},
+        timeout=settings.llm_timeout_seconds,
+    )
+
+
 async def ask_llm(http: httpx.AsyncClient, settings: Settings, messages: list[dict[str, str]]) -> str:
     try:
-        response = await http.post(
-            f"{settings.llm_base_url}/chat/completions",
-            json={
-                "model": settings.llm_model,
-                "messages": messages,
-                "temperature": 0.2,
-                "max_tokens": 700,
-            },
-            headers={"Authorization": f"Bearer {settings.llm_api_key}"},
-            timeout=settings.llm_timeout_seconds,
-        )
+        response = await _request(http, settings, messages)
+        if response.status_code == 429:
+            await asyncio.sleep(RETRY_PAUSE_SECONDS)
+            response = await _request(http, settings, messages)
+            if response.status_code == 429:
+                raise LlmBusy("rate limit")
         response.raise_for_status()
         answer = response.json()["choices"][0]["message"]["content"]
     except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as error:

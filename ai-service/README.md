@@ -63,7 +63,9 @@ How a question is handled:
    app. The LLM is not called.
 7. Otherwise the LLM gets the question and the article texts and is told to
    answer only from them, citing article numbers. If the provider is down or
-   slower than 10 s: `503`.
+   slower than 10 s: `503`. If the provider's own rate limit is exceeded
+   (`429`), the request is repeated once after 2 s, then `503` with a request
+   to try again in a minute.
 
 What never leaves the service or reaches the logs:
 

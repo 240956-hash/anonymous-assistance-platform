@@ -4,8 +4,9 @@ import json
 import httpx
 import pytest
 
+from app import llm
 from app.config import Settings
-from app.llm import SYSTEM_PROMPT, LlmError, ask_llm, build_messages
+from app.llm import SYSTEM_PROMPT, LlmBusy, LlmError, ask_llm, build_messages
 from app.retrieval import Article
 
 SETTINGS = Settings(
@@ -95,3 +96,46 @@ def test_timeout_is_llm_error():
 
     with pytest.raises(LlmError):
         run_llm(provider)
+
+
+@pytest.fixture
+def pauses(monkeypatch):
+    """Record the pauses before a retry instead of waiting."""
+    made = []
+
+    async def no_wait(seconds):
+        made.append(seconds)
+
+    monkeypatch.setattr(llm.asyncio, "sleep", no_wait)
+    return made
+
+
+def test_rate_limited_request_is_repeated_once_after_a_pause(pauses):
+    responses = [httpx.Response(429), reply("Ответ.")]
+
+    assert run_llm(lambda request: responses.pop(0)) == "Ответ."
+    assert pauses == [llm.RETRY_PAUSE_SECONDS]
+
+
+def test_second_429_is_busy_without_more_retries(pauses):
+    sent = []
+
+    def provider(request):
+        sent.append(request)
+        return httpx.Response(429)
+
+    with pytest.raises(LlmBusy):
+        run_llm(provider)
+    assert len(sent) == 2
+
+
+def test_other_errors_are_not_repeated(pauses):
+    sent = []
+
+    def provider(request):
+        sent.append(request)
+        return httpx.Response(500)
+
+    with pytest.raises(LlmError) as failure:
+        run_llm(provider)
+    assert len(sent) == 1 and not isinstance(failure.value, LlmBusy)

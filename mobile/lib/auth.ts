@@ -86,9 +86,25 @@ export async function recoverAccount(publicId: string, phrase: string): Promise<
 // row and the auth account, so the old ID and phrase stop working. Then the
 // local session is cleared; the next start signs in anonymously anew.
 export async function deleteAccount(): Promise<void> {
-  const { error } = await supabase.rpc('delete_my_account');
-  if (error) {
+  const { error, status } = await supabase.rpc('delete_my_account');
+  if (error && !(deletionUnanswered && (await isAccountGone(error)))) {
+    deletionUnanswered ||= !error.code || status >= 500;
     throw new Error('Could not delete the account');
   }
+  deletionUnanswered = false;
   await supabase.auth.signOut({ scope: 'local' });
+}
+
+// Whether an attempt to delete the account ended without an answer. Then the
+// account may be deleted already, and the server refuses the retry.
+let deletionUnanswered = false;
+
+// Whether that refusal means that the account is gone: the function found no
+// account for this session, or the server no longer refreshes the session.
+async function isAccountGone(refusal: { code: string; message: string }): Promise<boolean> {
+  if (refusal.code !== '42501') {
+    return false;
+  }
+  const { data, error } = await supabase.auth.getSession();
+  return data.session ? refusal.message === 'not allowed' : !error;
 }

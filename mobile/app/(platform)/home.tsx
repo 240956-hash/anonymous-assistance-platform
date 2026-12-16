@@ -1,11 +1,12 @@
-import { Link } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { Link, router } from 'expo-router';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { Button } from '../../components/button';
 
 // Placeholders: each section gets its own screen in a later task.
 const SECTIONS = [
   'SOS',
   'AI-юрист',
-  'Специалисты',
   'Пункты помощи',
   'Инструкции',
   'Материалы',
@@ -13,25 +14,35 @@ const SECTIONS = [
 
 export default function HomeScreen() {
   return (
-    <View style={styles.container}>
+    <ScrollView style={styles.screen} contentContainerStyle={styles.container}>
+      <Button title="Новое обращение" onPress={() => router.push('/new-request')} />
+      <Button title="Мои обращения" secondary onPress={() => router.push('/requests')} />
       {SECTIONS.map((title) => (
         <View key={title} style={styles.item}>
           <Text style={styles.itemText}>{title}</Text>
         </View>
       ))}
-      <Link href="/change-code" style={styles.link}>
-        Сменить код входа
-      </Link>
-    </View>
+      <View style={styles.links}>
+        <Link href="/change-code" style={styles.link}>
+          Сменить код входа
+        </Link>
+        <Link href="/delete-account" style={styles.link}>
+          Удалить аккаунт
+        </Link>
+      </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  screen: {
     flex: 1,
+    backgroundColor: '#fff',
+  },
+  container: {
+    flexGrow: 1,
     padding: 16,
     gap: 12,
-    backgroundColor: '#fff',
   },
   item: {
     padding: 16,
@@ -41,9 +52,11 @@ const styles = StyleSheet.create({
   itemText: {
     fontSize: 18,
   },
-  link: {
+  links: {
     marginTop: 'auto',
-    alignSelf: 'center',
+    alignItems: 'center',
+  },
+  link: {
     padding: 12,
     fontSize: 15,
     color: '#6b7280',

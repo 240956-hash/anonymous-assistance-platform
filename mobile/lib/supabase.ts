@@ -66,6 +66,8 @@ class LargeSecureStore {
   }
 }
 
+export const encryptedStorage = new LargeSecureStore();
+
 // React Native gives requests no timeout. After a lost connection a request
 // can hang for minutes, and supabase-js keeps its auth lock meanwhile, so
 // every later request waits too. After 15 s the request fails like any
@@ -91,7 +93,7 @@ function fetchWithTimeout(input: RequestInfo | URL, init?: RequestInit): Promise
 
 export const supabase = createClient(supabaseUrl, supabasePublishableKey, {
   auth: {
-    storage: new LargeSecureStore(),
+    storage: encryptedStorage,
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: false,

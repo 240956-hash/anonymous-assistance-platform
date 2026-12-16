@@ -50,7 +50,11 @@ export default function PlatformLayout() {
         <Stack>
           <Stack.Protected guard={ready} redirectTo="/welcome">
             <Stack.Screen name="home" options={{ title: 'Главная' }} />
+            <Stack.Screen name="new-request" options={{ title: 'Новое обращение' }} />
+            <Stack.Screen name="requests" options={{ title: 'Мои обращения' }} />
+            <Stack.Screen name="request/[id]" options={{ title: 'Обращение' }} />
             <Stack.Screen name="change-code" options={{ title: 'Код входа' }} />
+            <Stack.Screen name="delete-account" options={{ title: 'Удаление' }} />
           </Stack.Protected>
           <Stack.Protected guard={!ready} redirectTo="/home">
             <Stack.Screen name="welcome" options={{ headerShown: false }} />

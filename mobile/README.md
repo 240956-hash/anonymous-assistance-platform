@@ -44,6 +44,20 @@ On first run the platform shows the new account's ID and phrase. Until
 leaving the app does not lose them: the next visit by code opens the same
 screen. Then they are deleted from the phone.
 
+«Новое обращение» and «Мои обращения» on the home screen open the requests to
+a specialist and their chats. The phone makes the ID of every request and
+message, so a second tap or a retry after a lost connection does not create a
+duplicate. The chat listens through Supabase Realtime; after an error or a lost
+network it reconnects by itself and loads the missed messages. Messages that
+are not sent yet are kept encrypted on the phone until the server has them, so
+they survive quick exit and closing the app. Unfinished drafts are not kept.
+«Закрыть обращение» in the chat closes the request after a confirmation: it
+cannot be opened again, the chat stays readable, and the server deletes it 30
+days later.
+«Удалить аккаунт» deletes the account with all requests and messages and locks
+the platform; the calculator code stays, and the next visit by it starts with
+the first run.
+
 For a demo build, set `EXPO_PUBLIC_DEMO_BUILD=1` in `.env`: on first run the
 code is set to 0734 without the setup screen. Leave it empty in other builds.
 
@@ -74,5 +88,6 @@ npx expo export --platform android
 ```
 
 `npm test` runs the Jest unit tests in `__tests__/` (calculator, secret
-phrase, calculator code, platform lock, account status). They mock the native
+phrase, calculator code, platform lock, account status, requests and messages
+without duplicates, Realtime reconnects, closing, deletion). They mock the native
 modules and use no network.

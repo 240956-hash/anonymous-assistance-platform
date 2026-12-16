@@ -8,14 +8,24 @@ type Props = {
   title: string;
   onPress: () => void;
   secondary?: boolean;
+  // For an action that deletes something.
+  danger?: boolean;
   disabled?: boolean;
   // Shows a spinner instead of the title and ignores taps.
   busy?: boolean;
 };
 
 // A full-width button of the platform screens, which are light for now.
-export function Button({ title, onPress, secondary = false, disabled = false, busy = false }: Props) {
+export function Button({
+  title,
+  onPress,
+  secondary = false,
+  danger = false,
+  disabled = false,
+  busy = false,
+}: Props) {
   const textColor = secondary ? colors.operatorText : colors.equalsText;
+  const background = secondary ? colors.operator : danger ? colors.error : colors.equals;
   return (
     <Pressable
       accessibilityRole="button"
@@ -25,7 +35,7 @@ export function Button({ title, onPress, secondary = false, disabled = false, bu
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
-        { backgroundColor: secondary ? colors.operator : colors.equals },
+        { backgroundColor: background },
         pressed && styles.pressed,
         disabled && styles.disabled,
       ]}

@@ -26,7 +26,15 @@ export type AccountStatus = 'checking' | 'failed' | 'none' | 'unconfirmed' | 're
 // after the confirmation.
 const NEW_ACCOUNT_KEY = 'new_account';
 
+// Says only that this phone has an account. Kept because without internet a
+// stored session does not tell: the app signs in before the registration, so
+// a session may have no account (AAP-69).
+const KNOWN_KEY = 'account_known';
+
 let status: AccountStatus = 'checking';
+// Whether the platform is open on a phone that has an account, whatever the
+// status: home and SOS then open without waiting for the server.
+let known = false;
 // The ID and the phrase while the status is unconfirmed, otherwise null.
 let newAccount: NewAccount | null = null;
 // The last registration: settles once it has ended and its ID and phrase
@@ -49,6 +57,11 @@ function setStatus(next: AccountStatus, account: NewAccount | null = null) {
   const open = isUnlocked();
   status = open ? next : 'checking';
   newAccount = open ? account : null;
+  if (!open || next === 'none' || next === 'unconfirmed') {
+    known = false;
+  } else if (next === 'ready') {
+    known = true;
+  }
   listeners.forEach((listener) => listener());
 }
 
@@ -67,6 +80,14 @@ export function useAccountStatus(): AccountStatus {
   return useSyncExternalStore(subscribe, getAccountStatus);
 }
 
+export function isAccountKnown(): boolean {
+  return known;
+}
+
+export function useAccountKnown(): boolean {
+  return useSyncExternalStore(subscribe, isAccountKnown);
+}
+
 // The ID and the phrase for their screen while the status is unconfirmed.
 export function getNewAccount(): NewAccount | null {
   return newAccount;
@@ -83,10 +104,43 @@ export async function checkAccount(): Promise<void> {
     setStatus('unconfirmed', kept);
     return;
   }
+  if (await loadKnown()) {
+    showKnown();
+  }
   try {
-    setStatus((await hasAccount()) ? 'ready' : 'none');
+    const found = await hasAccount();
+    setStatus(found ? 'ready' : 'none');
+    await keepKnown(found);
   } catch {
     setStatus('failed');
+  }
+}
+
+// The account is on this phone, the server has not answered yet.
+function showKnown() {
+  if (isUnlocked()) {
+    known = true;
+    listeners.forEach((listener) => listener());
+  }
+}
+
+async function loadKnown(): Promise<boolean> {
+  try {
+    return (await SecureStore.getItemAsync(KNOWN_KEY)) !== null;
+  } catch {
+    return false;
+  }
+}
+
+async function keepKnown(found: boolean): Promise<void> {
+  try {
+    if (found) {
+      await SecureStore.setItemAsync(KNOWN_KEY, '1');
+    } else {
+      await SecureStore.deleteItemAsync(KNOWN_KEY);
+    }
+  } catch {
+    // The next visit with internet tries again.
   }
 }
 
@@ -123,11 +177,13 @@ export async function confirmNewAccount(): Promise<void> {
     // losing the phrase.
   }
   setStatus('ready');
+  await keepKnown(true);
 }
 
 // After recovery.
 export function accountReady(): void {
   setStatus('ready');
+  void keepKnown(true);
 }
 
 // Deletes the account and everything of it on this phone, then locks the
@@ -145,8 +201,9 @@ export async function removeAccount(): Promise<void> {
     await deleteContact();
   } catch {
     // The account is gone already, so the platform is locked anyway. The
-    // contact can still be deleted on its own screen.
+    // contact can still be deleted on its own screen after the next sign-in.
   }
+  await keepKnown(false);
   await clearOutbox();
   lock();
 }

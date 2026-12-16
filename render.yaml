@@ -26,6 +26,6 @@ services:
       - key: LLM_API_KEY
         sync: false
       - key: LLM_BASE_URL
-        value: https://api.mistral.ai/v1
+        value: https://generativelanguage.googleapis.com/v1beta/openai
       - key: LLM_MODEL
-        value: mistral-small-latest
+        value: gemini-3.1-flash-lite

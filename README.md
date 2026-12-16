@@ -60,6 +60,7 @@ repository.
 | `SUPABASE_PUBLISHABLE_KEY` | Publishable key of the project, never the secret key |
 | `TEST_LAWYER_PASSWORD` | Password of the test lawyer `aap.lawyer@example.com` |
 | `TEST_PSYCHOLOGIST_PASSWORD` | Password of the test psychologist `aap.psychologist@example.com` |
+| `AI_LAWYER_URL` | Address of the AI lawyer on Render, without a path |
 
 ## History
 

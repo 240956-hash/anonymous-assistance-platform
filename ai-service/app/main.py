@@ -134,7 +134,10 @@ async def ask(body: Question, request: Request):
         answer = NOT_FOUND
     else:
         try:
-            answer = await llm.ask_groq(state.http, settings, llm.build_messages(question, articles))
+            answer = await llm.ask_llm(state.http, settings, llm.build_messages(question, articles))
+        except llm.LlmBusy:
+            # Not 429: that status means the user's own limit.
+            return error(503, "AI-юрист сейчас перегружен, попробуйте через минуту.", sos=sos)
         except llm.LlmError:
             return error(503, "AI-юрист сейчас недоступен.", sos=sos)
 

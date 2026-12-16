@@ -60,14 +60,16 @@ How a question is handled:
    articles with similarity of at least 0.75 (`MIN_SIMILARITY`, tuned only on
    the 13 control questions, AAP-45 and AAP-46).
 6. No suitable article: the answer says so and points to the lawyer in the
-   app. Groq is not called.
-7. Otherwise Groq (`llama-3.3-70b-versatile`) gets the question and the article
-   texts and is told to answer only from them, citing article numbers. If Groq
-   is down or slower than 10 s: `503`.
+   app. The LLM is not called.
+7. Otherwise the LLM gets the question and the article texts and is told to
+   answer only from them, citing article numbers. If the provider is down or
+   slower than 10 s: `503`. If the provider is over its limit
+   (`429`) or overloaded (`503`), the request is repeated once after 2 s, then
+   `503` with a request to try again in a minute.
 
 What never leaves the service or reaches the logs:
 
-- Groq receives only the question and the article texts: no user ID, token,
+- The LLM provider receives only the question and the article texts: no user ID, token,
   IP address or chat history.
 - The only log line per request is method, path, status and time. Uvicorn's
   access log is off (`--no-access-log`), and a malformed body is not echoed
@@ -76,31 +78,66 @@ What never leaves the service or reaches the logs:
 Run locally:
 
 ```
+cp .env.example .env    # then fill in the keys
 pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 
-## Groq and user data
+The LLM provider is set by three required variables. Any provider with an
+OpenAI-compatible `/chat/completions` works without code changes:
 
-Checked on 2026-12-13 in the GroqCloud docs ("Your Data in GroqCloud",
-https://console.groq.com/docs/your-data):
+| Variable | Now | What it is |
+|---|---|---|
+| `LLM_API_KEY` | secret | Key of the provider |
+| `LLM_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai` | API address without `/chat/completions` |
+| `LLM_MODEL` | `gemini-3.1-flash-lite` | Model name |
 
-- By default Groq does not retain inference requests; it keeps only usage
-  metadata without inputs and outputs.
-- Inputs and outputs may be logged temporarily when Groq investigates abuse
-  or troubleshoots errors, for up to 30 days unless the law requires longer.
-- Any customer can turn on Zero Data Retention in Data Controls
-  (https://console.groq.com/settings/data-controls). Then nothing is kept for
-  abuse monitoring either. Batch and fine-tuning, which we do not use, stop
-  working.
-- Retained data is stored in Google Cloud in the United States.
+To try another model without editing `.env`, set the variable in the command:
 
-Decision: Zero Data Retention is turned on for the project's Groq account,
-and the question is sent without anything that identifies the user.
+```
+LLM_MODEL=gemini-3.5-flash-lite uvicorn app.main:app
+```
+
+The key is created in Google AI Studio. Keys of the new format (`AQ.`) work
+with this address.
+
+Models tried on 2026-12-16 on the free tier with the control questions and
+short requests:
+
+| Model | Requests answered within 10 s |
+|---|---|
+| `gemini-3.1-flash-lite` | 13 of 14 questions, 8 of 8 short requests |
+| `gemini-3.5-flash-lite` | 13 of 22 questions, 7 of 8 short requests |
+| `gemini-flash-latest` | 3 of 8 short requests |
+
+The rest were `503` ("high demand") from Google or timeouts.
+
+`gemini-3.1-flash-lite` is free and may be shut down by Google no earlier than
+2027-05-07 (https://ai.google.dev/gemini-api/docs/deprecations). The
+replacement is `gemini-3.5-flash-lite`, set through `LLM_MODEL`.
+
+## Gemini and user data
+
+Checked on 2026-12-16 in the Gemini API terms
+(https://ai.google.dev/gemini-api/terms) and pricing
+(https://ai.google.dev/gemini-api/docs/pricing):
+
+- The project uses the free tier. There Google may use questions and answers
+  to improve its products, and human reviewers may read them. The terms say
+  not to submit sensitive, confidential or personal information.
+- On the paid tier prompts and answers are not used to improve products.
+  Google logs them for a limited time to detect violations; the number of days
+  was not found in these pages.
+
+Questions about domestic violence are sensitive even without a name, so the
+free tier is only for development and demos with made-up questions. Before
+real users ask questions, turn on billing for the Google project. When the
+provider changes, check its rules again and update this section.
 
 ## Deploy on Render
 
 `render.yaml` in the repository root describes the service (free plan,
 512 MB). In Render: New → Blueprint → this repository, then enter
-`SUPABASE_URL`, `SUPABASE_SECRET_KEY` and `GROQ_API_KEY`. The model is
-downloaded during the build. After the deploy open `/warmup` once.
+`SUPABASE_URL`, `SUPABASE_SECRET_KEY` and `LLM_API_KEY`. `LLM_BASE_URL` and
+`LLM_MODEL` are set in the file. The embedding model is downloaded during the
+build. After the deploy open `/warmup` once.

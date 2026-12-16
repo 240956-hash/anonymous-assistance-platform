@@ -23,5 +23,9 @@ services:
         sync: false
       - key: SUPABASE_SECRET_KEY
         sync: false
-      - key: GROQ_API_KEY
+      - key: LLM_API_KEY
         sync: false
+      - key: LLM_BASE_URL
+        value: https://generativelanguage.googleapis.com/v1beta/openai
+      - key: LLM_MODEL
+        value: gemini-3.1-flash-lite

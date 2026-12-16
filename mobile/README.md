@@ -44,6 +44,22 @@ On first run the platform shows the new account's ID and phrase. Until
 leaving the app does not lose them: the next visit by code opens the same
 screen. Then they are deleted from the phone.
 
+«SOS» on the home screen has three levels. Red opens the dialer with 102 (112
+is next to it), orange opens an SMS to the trusted contact with a ready text,
+and yellow opens the help points, for now a placeholder with 102 and 112. The
+app only opens the dialer or the messaging app through `tel:` and `sms:` links,
+without call, SMS, contacts or location permissions; the user confirms the call
+or sends the SMS there. SOS works without internet: the button is on the home
+screen also while the account is checked and after a connection error.
+
+The trusted contact (a name, a phone and the text of the SMS) is typed by hand
+and kept only on the phone, encrypted in SecureStore. It is never sent to the
+server or logged. It can be deleted on its screen, and deleting the account
+erases it too.
+
+When testing SOS, never start a call to 102 or 112: check only that the dialer
+opens with the number.
+
 «Новое обращение» and «Мои обращения» on the home screen open the requests to
 a specialist and their chats. The phone makes the ID of every request and
 message, so a second tap or a retry after a lost connection does not create a

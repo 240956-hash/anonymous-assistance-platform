@@ -7,7 +7,6 @@ import { Button } from '../../components/button';
 const SECTIONS = [
   'SOS',
   'AI-юрист',
-  'Специалисты',
   'Пункты помощи',
   'Инструкции',
   'Материалы',

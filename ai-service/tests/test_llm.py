@@ -1,5 +1,21 @@
-from app.llm import SYSTEM_PROMPT, build_messages
+import asyncio
+import json
+
+import httpx
+import pytest
+
+from app.config import Settings
+from app.llm import SYSTEM_PROMPT, LlmError, ask_llm, build_messages
 from app.retrieval import Article
+
+SETTINGS = Settings(
+    supabase_url="https://example.supabase.co",
+    supabase_secret_key="test-secret",
+    llm_api_key="test-llm",
+    llm_base_url="https://llm.example/v1",
+    llm_model="test-model",
+)
+MESSAGES = [{"role": "user", "content": "?"}]
 
 ARTICLE = Article(
     law_name="Кодекс РК об административных правонарушениях",
@@ -29,3 +45,53 @@ def test_messages_hold_only_question_and_articles():
 def test_long_article_text_is_cut():
     long_article = Article(**{**ARTICLE.__dict__, "text": "а" * 10_000})
     assert len(build_messages("?", [long_article])[1]["content"]) < 5_000
+
+
+def reply(content):
+    return httpx.Response(200, json={"choices": [{"message": {"content": content}}]})
+
+
+def run_llm(handler):
+    """Call ask_llm with the provider replaced by handler, without network."""
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            return await ask_llm(http, SETTINGS, MESSAGES)
+
+    return asyncio.run(run())
+
+
+def test_request_uses_the_configured_provider():
+    sent = []
+
+    def provider(request):
+        sent.append(request)
+        return reply(" Ответ. ")
+
+    assert run_llm(provider) == "Ответ."
+    assert str(sent[0].url) == "https://llm.example/v1/chat/completions"
+    assert sent[0].headers["Authorization"] == "Bearer test-llm"
+    body = json.loads(sent[0].content)
+    assert body["model"] == "test-model" and body["messages"] == MESSAGES
+
+
+@pytest.mark.parametrize("response", [
+    httpx.Response(402, json={"message": "no budget"}),
+    httpx.Response(500, text="oops"),
+    httpx.Response(200, text="not json"),
+    httpx.Response(200, json=["unexpected"]),
+    reply(""),
+    reply(None),
+    reply([{"type": "text", "text": "parts instead of a string"}]),
+])
+def test_unusable_answer_is_llm_error(response):
+    with pytest.raises(LlmError):
+        run_llm(lambda request: response)
+
+
+def test_timeout_is_llm_error():
+    def provider(request):
+        raise httpx.ReadTimeout("slow")
+
+    with pytest.raises(LlmError):
+        run_llm(provider)

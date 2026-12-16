@@ -14,14 +14,16 @@ ARTICLE = Article("КоАП РК", "73", "Семейно-бытовые отно
 
 @pytest.fixture
 def calls():
-    return {"groq": 0, "messages": None}
+    return {"llm": 0, "messages": None}
 
 
 @pytest.fixture
 def client(monkeypatch, calls):
     monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
     monkeypatch.setenv("SUPABASE_SECRET_KEY", "test-secret")
-    monkeypatch.setenv("GROQ_API_KEY", "test-groq")
+    monkeypatch.setenv("LLM_API_KEY", "test-llm")
+    monkeypatch.setenv("LLM_BASE_URL", "https://llm.example/v1")
+    monkeypatch.setenv("LLM_MODEL", "test-model")
     monkeypatch.setenv("RATE_LIMIT", "3")
 
     async def fake_user(http, settings, token):
@@ -32,14 +34,14 @@ def client(monkeypatch, calls):
     async def fake_find(http, settings, question):
         return [ARTICLE]
 
-    async def fake_groq(http, settings, messages):
-        calls["groq"] += 1
+    async def fake_llm(http, settings, messages):
+        calls["llm"] += 1
         calls["messages"] = messages
         return "Штраф по ст. 73 КоАП РК."
 
     monkeypatch.setattr(auth, "user_id_from_token", fake_user)
     monkeypatch.setattr(retrieval, "find_articles", fake_find)
-    monkeypatch.setattr(llm, "ask_groq", fake_groq)
+    monkeypatch.setattr(llm, "ask_llm", fake_llm)
     with TestClient(main.app) as c:
         yield c
 
@@ -70,7 +72,7 @@ def test_answer_has_articles_and_disclaimer(client, calls):
     assert body["sos"] is False
 
 
-def test_groq_gets_no_user_data(client, calls):
+def test_llm_gets_no_user_data(client, calls):
     ask(client)
     sent = str(calls["messages"])
     assert "user-1" not in sent and "good" not in sent
@@ -83,7 +85,7 @@ def test_threat_sets_sos(client):
 def test_too_long_question_is_413(client, calls):
     response = ask(client, "а" * 1001)
     assert response.status_code == 413
-    assert calls["groq"] == 0
+    assert calls["llm"] == 0
 
 
 def test_huge_body_is_413(client):
@@ -108,21 +110,21 @@ def test_rate_limit_still_reports_sos(client):
     assert response.status_code == 429 and response.json()["sos"] is True
 
 
-def test_no_articles_means_no_groq_call(client, calls, monkeypatch):
+def test_no_articles_means_no_llm_call(client, calls, monkeypatch):
     async def nothing(http, settings, question):
         return []
 
     monkeypatch.setattr(retrieval, "find_articles", nothing)
     body = ask(client).json()
-    assert calls["groq"] == 0
+    assert calls["llm"] == 0
     assert body["articles"] == [] and "юристу" in body["answer"]
 
 
-def test_groq_down_is_503_with_sos(client, monkeypatch):
+def test_llm_down_is_503_with_sos(client, monkeypatch):
     async def down(http, settings, messages):
         raise llm.LlmError("timeout")
 
-    monkeypatch.setattr(llm, "ask_groq", down)
+    monkeypatch.setattr(llm, "ask_llm", down)
     response = ask(client, "он угрожает ножом")
     assert response.status_code == 503 and response.json()["sos"] is True
 

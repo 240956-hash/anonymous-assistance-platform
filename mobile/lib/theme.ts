@@ -61,6 +61,14 @@ export const PALETTES: Record<Scheme, Palette> = {
   },
 };
 
+// The three SOS levels (AAP-69). Dark text on orange and yellow: white on them
+// is hard to read.
+export const SOS_COLORS = {
+  red: { background: '#B3261E', text: '#FFFFFF' },
+  orange: { background: '#FB8C00', text: '#191C20' },
+  yellow: { background: '#FDD835', text: '#191C20' },
+} as const;
+
 // The theme chosen in the menu. Only the choice is stored.
 export type ThemeSetting = Scheme | 'system';
 

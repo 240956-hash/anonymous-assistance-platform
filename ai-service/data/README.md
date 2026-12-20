@@ -85,7 +85,7 @@ What changed against the first draft of this list:
   children (138–144) and for spouses and former spouses (147–150), and
   collecting alimony through a court (163, 164, 169, 171).
 
-## Control questions (AAP-45)
+## Control questions (AAP-45, AAP-79)
 
 `control_questions.json` holds 13 questions written the way a user of the app
 would ask, each with the articles that should answer it:
@@ -105,6 +105,9 @@ From `ai-service/`, after `python -m scripts.ingest_laws`:
 python -m scripts.search_check
 ```
 
+It runs the search of `/ask` and needs the LLM variables from `.env`. It takes
+about a minute, because the free tier allows few requests a minute.
+
 ### Results
 
 Each step was measured on the same 13 questions (`search_check`, expected
@@ -116,19 +119,79 @@ article in the first 5 results):
 | Law name and article number added to the passage | 7 of 13, reverted |
 | Long articles split into parts of whole paragraphs, up to 1000 characters | 9 of 13 |
 | Same, with the 8-bit quantized model (118 MB instead of 470 MB) | 9 of 13 |
+| Before AAP-79: search by the question alone (`search_check --original`) | 9 of 13 |
+| After AAP-79: search by the question and by its rewriting into legal terms (`search_check`) | 13 of 13 |
 
-Still failing: beatings over years (109-1, 110), stalking (115-1), a court
-ban on living together (КоАП 54, Закон 61), forced marriage (125-1). In all
-four the user's words and the law's words differ («следит», «заставляют
-выйти замуж» against «сталкинг», «принуждение к вступлению в брак»). A word
-search in Postgres (`to_tsvector('russian', ...)`) did not find the expected
-article for any of them, so a hybrid search was not added. The next step is
-on the AI lawyer side (AAP-46): rewrite the user's question into legal terms
-with the LLM before the search, and measure it on these 13 questions.
+Before AAP-79 four questions failed: beatings over years (109-1, 110),
+stalking (115-1), a court ban on living together (КоАП 54, Закон 61) and
+forced marriage (125-1). In all four the user's words and the law's words
+differ («следит», «заставляют выйти замуж» against «сталкинг», «принуждение к
+вступлению в брак»).
 
-The question rewriting, the prompt and the similarity threshold are tuned only
-on these 13 questions. The 30 questions for judging the AI lawyer's answers
-are a separate set (AAP-59, `docs/evaluation/ai-lawyer-questions.md`). It is
-used once, for the final measurement in AAP-62, and never for tuning. If
-anything is changed after that measurement, a repeated result is marked as not
-independent.
+### Choosing the approach (AAP-79)
+
+13 questions are few, and an approach can fit them by chance. So 20 more
+questions, mostly about other articles of the base, were written before the first
+prompt was tried («Other» below). They were made up for this comparison, do
+not come from the AAP-59 set and are not kept in the repository. The variants
+were compared on 2026-12-20 on the vectors from `law_chunks`:
+
+| Approach | Extra request to the LLM | Control | Other |
+|---|---|---|---|
+| Question alone | no | 9 of 13 | 13 of 20 |
+| Separate vectors for article titles | no | 7–8 of 13 | 13 of 20 |
+| Mean vector of the base subtracted | no | 7 of 13 | 16 of 20 |
+| Word search (BM25) joined with vectors | no | 9 of 13 | 12 of 20 |
+| Question put into fixed phrases («Ответственность и наказание: …») | no | 9–10 of 13 | 12–14 of 20 |
+| Everyday questions written by the LLM for every article once, in advance | no | 11–12 of 13 | 14–16 of 20 |
+| Rewriting, prompt 1: the question in the official language of the law | yes | 11 of 13 | 19 of 20 |
+| Rewriting, prompt 2: two to four legal terms (chosen) | yes | 13 of 13 | 18 of 20 |
+| Rewriting, prompt 3: three possible article titles | yes | 11 of 13 | 18 of 20 |
+
+For the rewriting the table shows the chosen way to join the two searches: the
+highest similarity of an article in either of them. Joining by places
+(reciprocal rank fusion) gave 10–11 of 13 and 18–19 of 20.
+
+- Everyday questions for every article cost nothing at the time of `/ask` and
+  pass the 11 of 13, but they help much less with other questions, so the
+  rewriting was chosen.
+- A dictionary of synonyms («следит» → «сталкинг») was not tried: made for
+  these 13 questions, it would pass them and not help with any other. For the
+  same reason the prompt holds no legal terms and no examples.
+- Prompt 2 was chosen after looking at both sets, so 13 of 13 and 18 of 20 are
+  somewhat optimistic. Repeated three times, it gave the same rewritings.
+- In several questions the expected article is only fourth or fifth, so there
+  is little reserve.
+
+### Time of the rewriting
+
+66 rewriting requests, sent one in 5 s: median 0.6 s, but 9 of them took longer
+than 2.5 s, the longest 8 s. With a limit of 4 s 7 would still be late, so the
+limit is 2.5 s. About one question in seven is then searched by its own words,
+with the quality of the «Question alone» row. `search_check` prints how many
+questions were rewritten in time. In the run for the table above it was 12 of 13:
+the question that was not rewritten passes without it.
+
+The whole `/ask` on the 13 questions, run on a developer's computer with the
+real Supabase and Gemini but without the token check: median 2.4 s, longest
+3.6 s.
+
+### Similarity threshold
+
+`MIN_SIMILARITY` (0.75) cuts off nothing on the 13 questions, neither before
+the change nor after it: the lowest similarity in the results is 0.799. It does
+not stop unrelated questions either. Of six («Как приготовить борщ?», the
+weather, football and so on) it stopped one before the change and none after
+it, because the rewriting of an unrelated question is also in legal language:
+«борщ» reaches 0.865, more than three of the 13 right articles have. No threshold
+separates them, so the value was left as it is. An unrelated question is
+refused by the answer prompt (rule 3), not by the threshold.
+
+### What is never used for tuning
+
+The question rewriting and its prompt are tuned only on these 13 questions and
+the 20 from "Choosing the approach"; the similarity threshold only on the 13.
+The 30 questions for judging the AI lawyer's answers are a separate set
+(AAP-59, `docs/evaluation/ai-lawyer-questions.md`). It is used once, for the
+final measurement in AAP-62, and never for tuning. If anything is changed
+after that measurement, a repeated result is marked as not independent.

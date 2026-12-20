@@ -18,7 +18,7 @@ def calls():
 
 
 @pytest.fixture
-def client(monkeypatch, calls):
+def env(monkeypatch):
     monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
     monkeypatch.setenv("SUPABASE_SECRET_KEY", "test-secret")
     monkeypatch.setenv("LLM_API_KEY", "test-llm")
@@ -26,6 +26,9 @@ def client(monkeypatch, calls):
     monkeypatch.setenv("LLM_MODEL", "test-model")
     monkeypatch.setenv("RATE_LIMIT", "3")
 
+
+@pytest.fixture
+def client(env, monkeypatch, calls):
     async def fake_user(http, settings, token):
         if token != "good":
             raise auth.AuthError
@@ -154,6 +157,34 @@ def test_logs_do_not_contain_texts(client, caplog):
     logged = caplog.text
     assert QUESTION not in logged and "Штраф" not in logged
     assert "POST /ask 200" in logged
+
+
+def test_log_has_one_line_per_request_without_provider_addresses(env, monkeypatch, caplog):
+    # Here the real code calls Supabase and the LLM; only the network is replaced.
+    asked = []
+
+    def network(request):
+        asked.append(request.url.host)
+        if request.url.path == "/auth/v1/user":
+            return httpx.Response(200, json={"id": "user-1"})
+        if request.url.path == "/rest/v1/rpc/match_law_chunks":
+            return httpx.Response(200, json=[{
+                "law_name": "КоАП РК", "article": "73", "title": "", "text": "Текст.",
+                "law_url": ARTICLE.law_url, "edition_date": None, "similarity": 0.9,
+            }])
+        return httpx.Response(200, json={"choices": [{"message": {"content": "Штраф по ст. 73."}}]})
+
+    monkeypatch.setattr(retrieval, "embed", lambda question: [0.0])
+    with TestClient(main.app) as c, caplog.at_level(logging.DEBUG):
+        main.app.state.http = httpx.AsyncClient(transport=httpx.MockTransport(network))
+        assert ask(c).status_code == 200
+
+    assert asked == ["example.supabase.co", "example.supabase.co", "llm.example"]
+    assert "supabase" not in caplog.text and "llm.example" not in caplog.text
+    lines = [r.getMessage() for r in caplog.records if r.levelno >= logging.INFO]
+    assert len(lines) == 1 and lines[0].startswith("POST /ask 200")
+    # httpcore writes only for real connections, so its level is checked directly.
+    assert logging.getLogger("httpcore").level == logging.WARNING
 
 
 def test_invalid_body_does_not_echo_input(client):

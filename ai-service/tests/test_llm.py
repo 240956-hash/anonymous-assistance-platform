@@ -1,5 +1,7 @@
 import asyncio
 import json
+import time
+from dataclasses import replace
 
 import httpx
 import pytest
@@ -52,12 +54,12 @@ def reply(content):
     return httpx.Response(200, json={"choices": [{"message": {"content": content}}]})
 
 
-def run_llm(handler):
+def run_llm(handler, settings=SETTINGS):
     """Call ask_llm with the provider replaced by handler, without network."""
 
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
-            return await ask_llm(http, SETTINGS, MESSAGES)
+            return await ask_llm(http, settings, MESSAGES)
 
     return asyncio.run(run())
 
@@ -90,36 +92,132 @@ def test_unusable_answer_is_llm_error(response):
         run_llm(lambda request: response)
 
 
-def test_timeout_is_llm_error():
-    def provider(request):
-        raise httpx.ReadTimeout("slow")
+class Clock:
+    """Time for ask_llm that moves only when a test moves it."""
 
-    with pytest.raises(LlmError):
-        run_llm(provider)
+    def __init__(self):
+        self.now = 100.0
+        self.pauses = []
+
+    async def sleep(self, seconds):
+        self.pauses.append(seconds)
+        self.now += seconds
 
 
 @pytest.fixture
-def pauses(monkeypatch):
-    """Record the pauses before a retry instead of waiting."""
-    made = []
+def clock(monkeypatch):
+    fake = Clock()
+    monkeypatch.setattr(llm, "monotonic", lambda: fake.now)
+    monkeypatch.setattr(llm.asyncio, "sleep", fake.sleep)
+    return fake
 
-    async def no_wait(seconds):
-        made.append(seconds)
 
-    monkeypatch.setattr(llm.asyncio, "sleep", no_wait)
-    return made
+class Provider:
+    """Plays the steps in order: TIMEOUT, or (seconds until the answer, answer)."""
+
+    def __init__(self, clock, *steps):
+        self.clock = clock
+        self.steps = list(steps)
+        self.limits = []  # seconds that each request was allowed to take
+
+    def __call__(self, request):
+        limit = request.extensions["timeout"]["read"]
+        self.limits.append(limit)
+        step = self.steps.pop(0)
+        if step is TIMEOUT:
+            self.clock.now += limit
+            raise httpx.ReadTimeout("slow")
+        seconds, response = step
+        self.clock.now += seconds
+        return response
+
+
+TIMEOUT = object()
+
+
+def test_timeout_is_repeated_once_in_the_rest_of_the_budget(clock):
+    provider = Provider(clock, TIMEOUT, (1, reply("Ответ.")))
+
+    assert run_llm(provider) == "Ответ."
+    assert provider.limits == [7, 6]
+    assert clock.pauses == []
+
+
+def test_two_timeouts_are_llm_error_within_the_budget(clock):
+    provider = Provider(clock, TIMEOUT, TIMEOUT)
+
+    with pytest.raises(LlmError) as failure:
+        run_llm(provider)
+    assert not isinstance(failure.value, LlmBusy)
+    assert provider.limits == [7, 6]
+    assert clock.now == 100 + SETTINGS.llm_timeout_seconds
 
 
 @pytest.mark.parametrize("status", [429, 503])
-def test_busy_provider_is_asked_once_more_after_a_pause(pauses, status):
+def test_refusal_and_then_timeout_is_busy_within_the_budget(clock, status):
+    provider = Provider(clock, (1, httpx.Response(status)), TIMEOUT)
+
+    with pytest.raises(LlmBusy):
+        run_llm(provider)
+    assert provider.limits == [7, 10]  # 13 - 1 s of the answer - 2 s of the pause
+    assert clock.now == 100 + SETTINGS.llm_timeout_seconds
+
+
+def test_timeout_and_then_refusal_is_busy_without_a_third_request(clock):
+    provider = Provider(clock, TIMEOUT, (1, httpx.Response(503)))
+
+    with pytest.raises(LlmBusy):
+        run_llm(provider)
+    assert len(provider.limits) == 2 and clock.pauses == []
+
+
+@pytest.mark.parametrize("seconds, requests", [(3.0, 2), (3.1, 1)])
+def test_refusal_is_repeated_only_if_three_seconds_are_left(clock, seconds, requests):
+    # With a budget of 8 s and a pause of 2 s the repeat gets 6 s minus seconds.
+    settings = replace(SETTINGS, llm_timeout_seconds=8.0)
+    provider = Provider(clock, (seconds, httpx.Response(503)), (0, httpx.Response(503)))
+
+    with pytest.raises(LlmBusy):
+        run_llm(provider, settings)
+    assert len(provider.limits) == requests
+    assert len(clock.pauses) == requests - 1  # the error comes at once, without a pause
+
+
+def test_first_attempt_never_gets_more_than_the_budget(clock):
+    provider = Provider(clock, TIMEOUT)
+
+    with pytest.raises(LlmError):
+        run_llm(provider, replace(SETTINGS, llm_timeout_seconds=5.0))
+    assert provider.limits == [5]
+
+
+def test_hanging_provider_is_cut_off_in_real_time(monkeypatch):
+    # The mock ignores the httpx timeout, as does a provider that keeps sending
+    # a few bytes, so only the limit on the whole attempt can stop it.
+    monkeypatch.setattr(llm, "MIN_RETRY_SECONDS", 0.05)
+    sent = []
+
+    async def provider(request):
+        sent.append(request)
+        await asyncio.sleep(30)
+
+    started = time.monotonic()
+    with pytest.raises(LlmError):
+        run_llm(provider, replace(SETTINGS, llm_timeout_seconds=0.3, llm_first_attempt_seconds=0.1))
+    assert len(sent) == 2
+    assert 0.25 < time.monotonic() - started < 2
+
+
+@pytest.mark.parametrize("status", [429, 503])
+def test_busy_provider_is_asked_once_more_after_a_pause(clock, status):
     responses = [httpx.Response(status), reply("Ответ.")]
 
     assert run_llm(lambda request: responses.pop(0)) == "Ответ."
-    assert pauses == [llm.RETRY_PAUSE_SECONDS]
+    assert clock.pauses == [llm.RETRY_PAUSE_SECONDS]
 
 
 @pytest.mark.parametrize("statuses", [(429, 429), (503, 503), (429, 503), (503, 429)])
-def test_second_refusal_is_busy_without_more_retries(pauses, statuses):
+def test_second_refusal_is_busy_without_more_retries(clock, statuses):
     sent = []
 
     def provider(request):
@@ -131,7 +229,7 @@ def test_second_refusal_is_busy_without_more_retries(pauses, statuses):
     assert len(sent) == 2
 
 
-def test_other_errors_are_not_repeated(pauses):
+def test_other_errors_are_not_repeated(clock):
     sent = []
 
     def provider(request):

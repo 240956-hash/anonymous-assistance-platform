@@ -144,6 +144,8 @@ export default function LawyerScreen() {
             <Text style={styles.sendText}>➤</Text>
           </Pressable>
         </View>
+        {/* The free Gemini terms do not allow users under 18. */}
+        <Text style={styles.age}>AI-юрист для пользователей старше 18 лет</Text>
       </SafeAreaView>
     </KeyboardAvoidingView>
   );
@@ -331,6 +333,12 @@ const styles = StyleSheet.create({
     paddingBottom: 4,
     fontSize: 13,
     textAlign: 'right',
+    color: colors.muted,
+  },
+  age: {
+    paddingTop: 6,
+    fontSize: 13,
+    textAlign: 'center',
     color: colors.muted,
   },
   composer: {

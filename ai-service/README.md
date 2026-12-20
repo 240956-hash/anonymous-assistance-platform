@@ -23,7 +23,8 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 python -m pytest -q tests
 python -m scripts.ingest_laws
-python -m scripts.search_check
+python -m scripts.search_check                # 13 control questions
+python -m scripts.search_check --set tuning   # 20 tuning questions
 ```
 
 `ingest_laws` can be run again at any time: unchanged articles are skipped,
@@ -63,7 +64,11 @@ How a question is handled:
    used. If the rewriting fails or is late, the search by the question is
    enough. The measurements are in `data/README.md`.
 6. No suitable article: the answer says so and points to the lawyer in the
-   app. The LLM is not asked for an answer.
+   app. The LLM is not asked for an answer. In the measurements this no
+   longer happened: the threshold of 0.75 cut off nothing, and unrelated
+   questions passed it with a high similarity. The refusal to answer them is
+   now provided by the model (rule 3 of the answer prompt), see
+   `data/README.md`.
 7. Otherwise the LLM gets the question as the user wrote it and the article
    texts and is told to answer only from them, citing article numbers. If it
    gives no usable answer, `/ask` returns `503`; see "Time limits and the
@@ -87,6 +92,8 @@ Time limits and the repeated request:
 - One question now takes two requests to the provider, so its limit of
   requests per minute is reached with half as many questions. Over the limit,
   the search uses the question alone, and the answer is requested as above.
+  Long runs such as the 30 questions of AAP-62 need pauses between the
+  questions, see `data/README.md`.
 - If less than 3 s would be left for the second request, it is not sent and
   the error comes at once.
 - After `429` or `503` from the provider the app gets `503` with a request to

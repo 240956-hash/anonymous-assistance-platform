@@ -1,8 +1,9 @@
-"""Check the law search on control questions (AAP-45, AAP-79).
+"""Check the law search on control or tuning questions (AAP-45, AAP-79).
 
-Run from ai-service/:  python -m scripts.search_check [--original]
-For each question in data/control_questions.json one of the expected articles
-must be among the first 5 results. Each case is
+Run from ai-service/:  python -m scripts.search_check [--set tuning] [--original]
+For each question in data/control_questions.json (or, with --set tuning, in
+data/tuning_questions.json) one of the expected articles must be among the
+first 5 results. Each case is
 {"question": ..., "expected": [{"law_name": ..., "article": ...}, ...]}.
 The search is the one of /ask (app.retrieval): by the question and by its
 rewriting into legal terms. --original searches by the question alone, as
@@ -24,14 +25,15 @@ from app import llm
 from app.config import load_settings
 from app.retrieval import embed, find_articles
 
-QUESTIONS = Path(__file__).resolve().parent.parent / "data" / "control_questions.json"
+DATA = Path(__file__).resolve().parent.parent / "data"
+SETS = {"control": DATA / "control_questions.json", "tuning": DATA / "tuning_questions.json"}
 # The free tier of the provider refuses about 15 requests a minute and more.
 PAUSE_SECONDS = 4.5
 
 
-async def check(original: bool) -> bool:
+async def check(questions: Path, original: bool) -> bool:
     settings = load_settings()
-    cases = json.loads(QUESTIONS.read_text(encoding="utf-8"))
+    cases = json.loads(questions.read_text(encoding="utf-8"))
     embed("прогрев")  # so that loading the model does not count as search time
     rewritten = 0
 
@@ -70,11 +72,12 @@ async def check(original: bool) -> bool:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Check the law search on control questions.")
+    parser = argparse.ArgumentParser(description="Check the law search on control or tuning questions.")
+    parser.add_argument("--set", choices=SETS, default="control", help="which questions to ask")
     parser.add_argument("--original", action="store_true", help="search without rewriting the question")
     args = parser.parse_args()
     load_dotenv()
-    raise SystemExit(0 if asyncio.run(check(args.original)) else 1)
+    raise SystemExit(0 if asyncio.run(check(SETS[args.set], args.original)) else 1)
 
 
 if __name__ == "__main__":

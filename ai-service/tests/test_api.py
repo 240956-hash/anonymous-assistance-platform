@@ -181,7 +181,9 @@ def test_log_has_one_line_per_request_without_provider_addresses(env, monkeypatc
 
     assert asked == ["example.supabase.co", "example.supabase.co", "llm.example"]
     assert "supabase" not in caplog.text and "llm.example" not in caplog.text
-    lines = [r.getMessage() for r in caplog.records if r.levelno >= logging.INFO]
+    # New versions of the test client log their own request through httpx2.
+    lines = [r.getMessage() for r in caplog.records
+             if r.levelno >= logging.INFO and r.name != "httpx2"]
     assert len(lines) == 1 and lines[0].startswith("POST /ask 200")
     # httpcore writes only for real connections, so its level is checked directly.
     assert logging.getLogger("httpcore").level == logging.WARNING

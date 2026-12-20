@@ -15,7 +15,8 @@ ENV = {
 def env(monkeypatch):
     for name, value in ENV.items():
         monkeypatch.setenv(name, value)
-    for name in ("MIN_SIMILARITY", "LLM_TIMEOUT_SECONDS", "LLM_FIRST_ATTEMPT_SECONDS"):
+    for name in ("MIN_SIMILARITY", "LLM_TIMEOUT_SECONDS", "LLM_FIRST_ATTEMPT_SECONDS",
+                 "REWRITE_TIMEOUT_SECONDS", "ASK_TIMEOUT_SECONDS"):
         monkeypatch.delenv(name, raising=False)
     return monkeypatch
 
@@ -44,13 +45,19 @@ def test_missing_variable_is_named_without_values(env, name):
 def test_defaults_are_kept(env):
     settings = load_settings()
     assert settings.min_similarity == 0.75
-    assert settings.llm_timeout_seconds == 13.0
-    assert settings.llm_first_attempt_seconds == 7.0
+    assert settings.llm_timeout_seconds == 10.0
+    assert settings.llm_first_attempt_seconds == 6.0
+    assert settings.rewrite_timeout_seconds == 2.5
+    assert settings.ask_timeout_seconds == 14.0
 
 
-def test_llm_time_limits_come_from_the_environment(env):
+def test_time_limits_come_from_the_environment(env):
     env.setenv("LLM_TIMEOUT_SECONDS", "20")
     env.setenv("LLM_FIRST_ATTEMPT_SECONDS", "8.5")
+    env.setenv("REWRITE_TIMEOUT_SECONDS", "1.5")
+    env.setenv("ASK_TIMEOUT_SECONDS", "30")
     settings = load_settings()
     assert settings.llm_timeout_seconds == 20.0
     assert settings.llm_first_attempt_seconds == 8.5
+    assert settings.rewrite_timeout_seconds == 1.5
+    assert settings.ask_timeout_seconds == 30.0

@@ -89,6 +89,30 @@ days later.
 the platform; the calculator code stays, and the next visit by it starts with
 the first run.
 
+«AI-юрист» on the home screen opens a chat with the AI lawyer (`ai-service`,
+see «AI lawyer API» in `ai-service/README.md`); it needs an account. The app
+sends the question to `POST /ask` of `EXPO_PUBLIC_AI_SERVICE_URL` with the
+access token of the current Supabase session. A question is at most 1000
+characters; the field stops there and counts them. Every answer lists its
+articles as the law name and the article number, and ends with «Не является
+юридической консультацией.» The articles are plain text, not links: a page on
+adilet.zan.kz would stay in the browser history. When the service sees a
+threat to life (`sos`, which also comes with 413, 429 and 503), the emergency
+numbers and «Открыть SOS» appear above the answer or the error, and the list
+scrolls to show them.
+
+The free Render plan puts the service to sleep after 15 minutes without
+requests, and the first request after that can take a minute. So opening the
+screen calls `GET /warmup`; after 5 s without an answer the chat says «AI-юрист
+запускается, это может занять до минуты», and the app waits up to 90 s. Without
+internet the question is not sent, and the chat says so at once. Every error
+has its own message («Повторить» where repeating can help), and none shows the
+server's text.
+
+The questions and answers live only in memory: never in SecureStore,
+AsyncStorage or the logs. Back to home keeps them; quick exit and leaving the
+app clear them and stop the question on its way, so a late answer is dropped.
+
 For a demo build, set `EXPO_PUBLIC_DEMO_BUILD=1` in `.env`: on first run the
 code is set to 0734 without the setup screen. Leave it empty in other builds.
 
@@ -120,5 +144,6 @@ npx expo export --platform android
 
 `npm test` runs the Jest unit tests in `__tests__/` (calculator, secret
 phrase, calculator code, platform lock, account status, requests and messages
-without duplicates, Realtime reconnects, closing, deletion). They mock the native
+without duplicates, Realtime reconnects, closing, deletion, the AI lawyer
+client, its chat and screen). They mock the native
 modules and use no network.

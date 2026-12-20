@@ -56,6 +56,7 @@ const READY = [
   'change-code',
   'delete-account',
   ...OFFLINE,
+  'lawyer',
   'new-request',
   'request/[id]',
   'requests',

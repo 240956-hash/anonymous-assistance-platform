@@ -115,6 +115,14 @@ test('the question field takes at most 1000 characters and counts them', async (
   expect(text()).toContain('1000 / 1000');
 });
 
+test('under the field the AI lawyer is said to be for users over 18', () => {
+  const all = texts();
+  expect(all).toContain('AI-юрист для пользователей старше 18 лет');
+  expect(all.indexOf('AI-юрист для пользователей старше 18 лет')).toBeGreaterThan(
+    all.indexOf('0 / 1000'),
+  );
+});
+
 test('an empty question cannot be sent', async () => {
   await type('   ');
   expect(labelled(SEND)[0].props.accessibilityState).toMatchObject({ disabled: true });

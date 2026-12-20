@@ -1,4 +1,4 @@
-"""AI lawyer API (AAP-46).
+"""AI lawyer API (AAP-46, AAP-79).
 
 POST /ask    question from the app, needs the user's Supabase token
 GET  /health quick check that the process answers
@@ -10,9 +10,11 @@ log line per request is method, path, status and time.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from contextlib import asynccontextmanager
+from dataclasses import replace
 
 import httpx
 from fastapi import FastAPI, Request
@@ -107,13 +109,18 @@ async def warmup() -> dict[str, str]:
 async def ask(body: Question, request: Request):
     state = request.app.state
     settings = state.settings
+    deadline = time.monotonic() + settings.ask_timeout_seconds
+
+    def time_left() -> float:
+        return deadline - time.monotonic()
 
     try:
         token = auth.bearer_token(request.headers.get("authorization"))
-        user_id = await auth.user_id_from_token(state.http, settings, token)
+        user_id = await asyncio.wait_for(
+            auth.user_id_from_token(state.http, settings, token), time_left())
     except auth.AuthError:
         return error(401, "Нужен вход в приложение.")
-    except httpx.HTTPError:
+    except (httpx.HTTPError, asyncio.TimeoutError):
         return error(503, "Не удалось проверить вход, попробуйте позже.")
 
     question = body.question.strip()
@@ -129,15 +136,18 @@ async def ask(body: Question, request: Request):
                      {"Retry-After": str(wait)}, sos=sos)
 
     try:
-        articles = await retrieval.find_articles(state.http, settings, question)
-    except httpx.HTTPError:
+        articles = await asyncio.wait_for(
+            retrieval.find_articles(state.http, settings, question), time_left())
+    except (httpx.HTTPError, asyncio.TimeoutError):
         return error(503, "База законов сейчас недоступна.", sos=sos)
 
     if not articles:
         answer = NOT_FOUND
     else:
+        # The answer gets its usual time or, after a slow search, what is left.
+        limited = replace(settings, llm_timeout_seconds=min(settings.llm_timeout_seconds, time_left()))
         try:
-            answer = await llm.ask_llm(state.http, settings, llm.build_messages(question, articles))
+            answer = await llm.ask_llm(state.http, limited, llm.build_messages(question, articles))
         except llm.LlmBusy:
             # Not 429: that status means the user's own limit.
             return error(503, "AI-юрист сейчас перегружен, попробуйте через минуту.", sos=sos)

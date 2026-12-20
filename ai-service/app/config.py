@@ -24,8 +24,10 @@ class Settings:
     min_similarity: float = 0.75
     rate_limit: int = 10
     rate_window_seconds: int = 600
-    llm_timeout_seconds: float = 13.0  # both attempts and the pause together
-    llm_first_attempt_seconds: float = 7.0
+    ask_timeout_seconds: float = 14.0  # the whole /ask, 1 s less than the app waits
+    rewrite_timeout_seconds: float = 2.5
+    llm_timeout_seconds: float = 10.0  # both attempts and the pause together
+    llm_first_attempt_seconds: float = 6.0
 
 
 def load_settings() -> Settings:
@@ -44,6 +46,10 @@ def load_settings() -> Settings:
         min_similarity=float(env.get("MIN_SIMILARITY", Settings.min_similarity)),
         rate_limit=int(env.get("RATE_LIMIT", Settings.rate_limit)),
         rate_window_seconds=int(env.get("RATE_WINDOW_SECONDS", Settings.rate_window_seconds)),
+        ask_timeout_seconds=float(env.get("ASK_TIMEOUT_SECONDS", Settings.ask_timeout_seconds)),
+        rewrite_timeout_seconds=float(
+            env.get("REWRITE_TIMEOUT_SECONDS", Settings.rewrite_timeout_seconds)
+        ),
         llm_timeout_seconds=float(env.get("LLM_TIMEOUT_SECONDS", Settings.llm_timeout_seconds)),
         llm_first_attempt_seconds=float(
             env.get("LLM_FIRST_ATTEMPT_SECONDS", Settings.llm_first_attempt_seconds)

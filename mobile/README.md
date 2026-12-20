@@ -93,7 +93,9 @@ the first run.
 see «AI lawyer API» in `ai-service/README.md`); it needs an account. The app
 sends the question to `POST /ask` of `EXPO_PUBLIC_AI_SERVICE_URL` with the
 access token of the current Supabase session. A question is at most 1000
-characters; the field stops there and counts them. Every answer lists its
+characters; the field stops there and counts them. Under the field the screen
+says «AI-юрист для пользователей старше 18 лет»: the terms of the free Gemini
+tier do not allow users under 18. Every answer lists its
 articles as the law name and the article number, and ends with «Не является
 юридической консультацией.» The articles are plain text, not links: a page on
 adilet.zan.kz would stay in the browser history. When the service sees a

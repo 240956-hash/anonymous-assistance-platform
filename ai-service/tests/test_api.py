@@ -8,7 +8,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app import auth, llm, main, retrieval
+from app import auth, llm, main, prompts, retrieval
 from app.retrieval import Article
 
 QUESTION = "Какой штраф за побои в семье?"
@@ -38,7 +38,7 @@ def client(env, monkeypatch, calls):
             raise auth.AuthError
         return "user-1"
 
-    async def fake_find(http, settings, question):
+    async def fake_find(http, settings, question, rewrite=None):
         return [ARTICLE]
 
     async def fake_llm(http, settings, messages):
@@ -48,7 +48,11 @@ def client(env, monkeypatch, calls):
 
     monkeypatch.setattr(auth, "user_id_from_token", fake_user)
     monkeypatch.setattr(retrieval, "find_articles", fake_find)
+    async def built_in_prompts(http, settings):
+        return prompts.BUILT_IN
+
     monkeypatch.setattr(llm, "ask_llm", fake_llm)
+    monkeypatch.setattr(prompts, "fetch", built_in_prompts)
     with TestClient(main.app) as c:
         yield c
 
@@ -118,7 +122,7 @@ def test_rate_limit_still_reports_sos(client):
 
 
 def test_no_articles_means_no_llm_call(client, calls, monkeypatch):
-    async def nothing(http, settings, question):
+    async def nothing(http, settings, question, rewrite=None):
         return []
 
     monkeypatch.setattr(retrieval, "find_articles", nothing)
@@ -164,19 +168,27 @@ def test_logs_do_not_contain_texts(client, caplog):
 
 
 REWRITTEN = "Административная ответственность; семейно-бытовые отношения"
+prompts_module = prompts  # the name prompts is also a Network argument
 
 
 class Network:
     """Everything outside the service, with a delay in seconds for each part."""
 
-    def __init__(self, auth=0.0, search=0.0, rewrite=0.0, answer=0.0):
-        self.delays = {"auth": auth, "search": search, "rewrite": rewrite, "answer": answer}
+    def __init__(self, auth=0.0, search=0.0, rewrite=0.0, answer=0.0, prompts=0.0,
+                 stored=None):
+        self.delays = {"auth": auth, "search": search, "rewrite": rewrite, "answer": answer,
+                       "prompts": prompts}
+        # The settings table holds the built-in prompts until the admin changes them.
+        self.stored = stored or {prompts_module.SYSTEM_KEY: llm.SYSTEM_PROMPT,
+                                 prompts_module.REWRITE_KEY: llm.REWRITE_PROMPT}
         self.asked = []
         self.llm_bodies = []
 
     async def __call__(self, request):
         if request.url.path == "/auth/v1/user":
             part, body = "auth", {"id": "user-1"}
+        elif request.url.path == "/rest/v1/settings":
+            part, body = "prompts", [{"key": k, "value": v} for k, v in self.stored.items()]
         elif request.url.path == "/rest/v1/rpc/match_law_chunks":
             part, body = "search", [{
                 "law_name": "КоАП РК", "article": "73", "title": "", "text": "Текст.",
@@ -185,7 +197,7 @@ class Network:
         else:
             sent = json.loads(request.content)
             self.llm_bodies.append(sent)
-            rewriting = sent["messages"][0]["content"] == llm.REWRITE_PROMPT
+            rewriting = sent["messages"][0]["content"] == self.stored[prompts_module.REWRITE_KEY]
             part = "rewrite" if rewriting else "answer"
             body = {"choices": [{"message": {"content": REWRITTEN if rewriting else "Штраф по ст. 73."}}]}
         self.asked.append(part)
@@ -211,7 +223,7 @@ def test_log_has_one_line_per_request_without_provider_addresses(real_client, ca
     with caplog.at_level(logging.DEBUG):
         assert ask(real_client(network)).status_code == 200
 
-    assert sorted(network.asked) == ["answer", "auth", "rewrite", "search", "search"]
+    assert sorted(network.asked) == ["answer", "auth", "prompts", "rewrite", "search", "search"]
     assert "supabase" not in caplog.text and "llm.example" not in caplog.text
     # New versions of the test client log their own request through httpx2.
     lines = [r.getMessage() for r in caplog.records
@@ -273,7 +285,7 @@ def test_ask_never_takes_longer_than_its_budget(real_client, monkeypatch, delays
 def test_answer_gets_only_the_time_that_is_left(client, monkeypatch):
     given = []
 
-    async def slow_find(http, settings, question):
+    async def slow_find(http, settings, question, rewrite=None):
         await asyncio.sleep(0.3)
         return [ARTICLE]
 
@@ -305,3 +317,43 @@ def test_bearer_token_parsing():
     for bad in (None, "", "Basic abc", "Bearer "):
         with pytest.raises(auth.AuthError):
             auth.bearer_token(bad)
+
+
+def test_answer_and_rewriting_use_the_prompts_from_the_database(real_client):
+    stored = {prompts.SYSTEM_KEY: "Ответ из базы.", prompts.REWRITE_KEY: "Термины из базы."}
+    network = Network(stored=stored)
+    assert ask(real_client(network)).status_code == 200
+
+    systems = sorted(body["messages"][0]["content"] for body in network.llm_bodies)
+    assert systems == ["Ответ из базы.", "Термины из базы."]
+
+
+def test_prompts_are_read_once_for_several_questions(real_client):
+    network = Network()
+    c = real_client(network)
+    for _ in range(3):
+        assert ask(c).status_code == 200
+    assert network.asked.count("prompts") == 1
+
+
+def test_database_without_prompts_leaves_the_built_in_ones(real_client, caplog):
+    class NoSettings(Network):
+        async def __call__(self, request):
+            if request.url.path == "/rest/v1/settings":
+                return httpx.Response(503, json={"message": "down"})
+            return await super().__call__(request)
+
+    network = NoSettings()
+    with caplog.at_level(logging.DEBUG):
+        assert ask(real_client(network)).status_code == 200
+
+    systems = {body["messages"][0]["content"] for body in network.llm_bodies}
+    assert systems == {llm.SYSTEM_PROMPT, llm.REWRITE_PROMPT}
+    assert QUESTION not in caplog.text and "built-in" in caplog.text
+
+
+def test_slow_prompts_leave_the_question_its_time(real_client, monkeypatch):
+    monkeypatch.setattr(prompts, "FETCH_SECONDS", 0.1)
+    started = time.monotonic()
+    response = ask(real_client(Network(prompts=5)))
+    assert response.status_code == 200 and time.monotonic() - started < 1.0

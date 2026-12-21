@@ -31,3 +31,6 @@ services:
         value: gemini-3.1-flash-lite
       - key: LLM_TIMEOUT_SECONDS
         value: "10"
+      # Addresses of the specialist web for /admin/specialists (AAP-48).
+      - key: ADMIN_WEB_ORIGINS
+        sync: false

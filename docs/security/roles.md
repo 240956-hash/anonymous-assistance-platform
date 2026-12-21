@@ -6,8 +6,9 @@ AAP-60 checks them with the test matrix in Section 5. Threat IDs such as S1 and
 X3 refer to `docs/security/threat-model.md`.
 
 Status: interim revision of 21 December 2026. It describes the migrations in
-`main` at commit `0162e09` and the changes of AAP-48: the `settings` table, the
-endpoint that creates specialists and the audit of specialist changes. The
+`main` at commit `0162e09` and the changes of AAP-48: the `settings` table and
+its history, the endpoint that creates specialists and the audit of specialist
+and setting changes. The
 whole matrix is implemented. AAP-60 has not been run yet.
 
 ## 1. Roles
@@ -79,6 +80,7 @@ Each cell lists the operations a role may perform and the rows they apply to.
 | `resources` | — | SELECT: published rows<br>INSERT, UPDATE, DELETE: — | SELECT: published rows<br>INSERT, UPDATE, DELETE: — | SELECT, INSERT, UPDATE, DELETE: all rows | All |
 | `law_chunks` | — | — | — | — | All (AI lawyer service) |
 | `settings` | — | — | — | SELECT: all rows<br>UPDATE: all rows, `value` column only<br>INSERT, DELETE: — | All (the AI lawyer service reads the prompts) |
+| `settings_history` | — | — | — | SELECT: all rows<br>INSERT, UPDATE, DELETE: — (only the trigger on `settings` writes) | All |
 
 ### Notes by table
 
@@ -126,13 +128,20 @@ Each cell lists the operations a role may perform and the rows they apply to.
   and `specialist_deleted` with the specialist's `id` and, in `actor_id`, the
   admin who made the change. A change made with SQL or with the secret key
   outside the create-specialist endpoint has no `actor_id`. The entry names
-  no changed columns or values.
+  no changed columns or values. A trigger on `settings` records
+  `setting_changed` with the admin in `actor_id` and, in `details`, the key and
+  the new version; the text itself goes only to `settings_history`.
 - **`settings`.** Settings that the admin changes and the server reads. Now
   the two prompts of the AI lawyer: the answer prompt and the prompt that
   rewrites a question into legal terms. Rows are added only by migrations. The
   admin changes only `value`; a trigger then raises `version` and sets
   `updated_at`. Users and specialists cannot read the prompts, and the table is
   not in Realtime.
+- **`settings_history`.** One row for every text that a change replaced: the
+  key, the version that text had, the text, the time of the change and the
+  admin who made it (`actor_id`, empty for a change made with SQL or the
+  secret key). The same text saved again adds no row. Only the admin reads
+  it, nobody changes or deletes it from a client, and it is not in Realtime.
 - **`safe_points`, `guides`, `resources`.** Only admin writes them from a
   client. Published rows are open to every signed-in session. A help point with
   a confidential address has no address and no coordinates in the table (X7).
@@ -219,7 +228,7 @@ Rows 9, 21 and 30 remove data, so run them last, in that order. For row 30, deny
 means that user A's account and data remain.
 Row 18 uses `POST /admin/specialists` of the AI lawyer service.
 `supabase/tests/database/admin_data.test.sql` checks the database side of rows
-17 to 21, 23 and 28 on a local database (`supabase test db`); AAP-60 still runs
+17 to 21, 23, 28 and 36 on a local database (`supabase test db`); AAP-60 still runs
 the matrix against the project.
 
 | # | Operation | User A | User B | Specialist A | Specialist B | Admin |
@@ -251,7 +260,7 @@ the matrix against the project.
 | 25 | Read published rows in `safe_points`, `guides` and `resources` | allow | allow | allow | allow | allow |
 | 26 | Insert, change or delete rows in `safe_points`, `guides` or `resources` | deny | deny | deny | deny | allow |
 | 27 | Read or write `law_chunks` | deny | deny | deny | deny | deny |
-| 28 | Read or change `settings` | deny | deny | deny | deny | allow |
+| 28 | Read or change `settings`, read `settings_history` | deny | deny | deny | deny | allow |
 | 29 | Insert, change or delete rows in `admins` | deny | deny | deny | deny | deny |
 | 30 | Delete user A's account through the delete-account function | allow | deny | deny | deny | deny |
 | 31 | Call the registration function (users A and B are already registered) | deny | deny | deny | deny | deny |
@@ -259,6 +268,7 @@ the matrix against the project.
 | 33 | Read unpublished rows in `safe_points`, `guides` and `resources` | deny | deny | deny | deny | allow |
 | 34 | Read `recovery_hash` in user A's row | deny | deny | deny | deny | deny |
 | 35 | Send a message in a closed request of user A | deny | deny | deny | deny | deny |
+| 36 | Insert, change or delete rows in `settings_history` | deny | deny | deny | deny | deny |
 
 Also check:
 
@@ -269,6 +279,9 @@ Also check:
 - After rows 18 and 19, the creation and the change of the specialist appear in
   `audit_events` with the admin's ID in `actor_id` (S5).
 - The admin cannot add or delete rows in `settings` or set `version` by hand.
+- After row 28, the replaced text is in `settings_history` with its version
+  and the admin, and `audit_events` has `setting_changed` with the key and the
+  new version but no text.
 - A deactivated specialist reads no requests and messages.
 - User B subscribes to DELETE events on `requests` and `messages` while user A
   deletes a request. The events hold only the ID of the deleted row (Section 3).
@@ -295,5 +308,5 @@ Tasks that implement and check the matrix:
 | AAP-43 | Requests, messages, automatic assignment and Realtime (Sections 2 to 4) |
 | AAP-45 | `law_chunks` and its search function |
 | AAP-47 | The delete-request and delete-account functions, and retention |
-| AAP-48 | The `settings` table, the create-specialist function, and audit entries for creating and changing specialists (S5) |
+| AAP-48 | The `settings` table and its history, the create-specialist function, and audit entries for creating and changing specialists (S5) and for changing settings |
 | AAP-60 | Checks the matrix with the test matrix (Section 5) |

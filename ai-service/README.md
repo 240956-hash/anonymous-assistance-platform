@@ -161,7 +161,9 @@ The answer prompt and the rewriting prompt are kept in the Supabase table
 The admin changes them; the app and the specialists cannot read them. The
 service reads both with the secret key before a question, at most once in
 5 minutes (`app/prompts.py`), so a change takes effect within 5 minutes. Each
-change raises `version` in the table.
+change raises `version` in the table, keeps the replaced text in
+`settings_history` and writes `setting_changed` with the admin, the key and the
+new version to `audit_events` (`supabase/README.md`).
 
 If the database does not answer within 1.5 s or answers with an error, the
 service uses the prompts it read last or, after a restart, the built-in ones
@@ -195,12 +197,14 @@ deleted again.
 | `422` | Invalid email, a name that is empty or longer than 100 characters, or another role |
 | `503` | Supabase did not answer or failed. The log line names the status, never the email or the password |
 
-The admin shows the temporary password to the specialist once, through a
-channel outside the platform. The service does not keep or log it.
+The temporary password is shown to the admin once; the service does not keep
+or log it. The admin gives it to the specialist in person and does not keep a
+copy. The specialist changes it after the first sign-in; the screen for
+changing the password comes in AAP-76.
 
 The specialist web calls this from the browser, so its address must be in
 `ADMIN_WEB_ORIGINS` (comma-separated, for example
-`https://admin.example.app,http://localhost:5173`). Without it no browser page
+`https://aap-admin-web.vercel.app,http://localhost:5173`). Without it no browser page
 can call the service; the app is not a browser and does not need it.
 
 ## Gemini and user data
@@ -232,9 +236,9 @@ build. After the deploy open `/warmup` once.
 After merging AAP-48:
 
 1. Apply the migrations (`supabase/README.md`, "After merging AAP-48").
-2. In Render → the service → Environment, add `ADMIN_WEB_ORIGINS` with the
-   address of the specialist web (or `http://localhost:5173` while it runs only
-   locally). Saving it redeploys the service.
+2. In Render → the service → Environment, add `ADMIN_WEB_ORIGINS`, for example
+   `https://aap-admin-web.vercel.app,http://localhost:5173`. Saving it
+   redeploys the service.
 3. If the merge did not start a deploy (auto-deploy off), use Manual Deploy →
    Deploy latest commit.
 4. Check `GET /health`, then the AI lawyer with

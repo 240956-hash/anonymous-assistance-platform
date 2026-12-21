@@ -35,8 +35,13 @@ exist only in the Supabase project, never in the repository.
 - Specialists are created by `POST /admin/specialists` of the AI lawyer
   service, which calls `create_specialist_row`. Only service_role may call
   that function.
+- `settings_history`: every text a prompt had before a change, with its
+  version, the time of the change and the admin who made it. Only the admin
+  reads it; only a trigger on `settings` writes it.
 - `audit_events.actor_id`: the admin who created, changed or deleted a
-  specialist. Access rules: `docs/security/roles.md`.
+  specialist, or changed a setting. `audit_events.details`: for a setting
+  change (`setting_changed`) the key and the new version, never the text.
+  Access rules: `docs/security/roles.md`.
 
 ### Database tests
 
@@ -51,15 +56,16 @@ supabase stop --no-backup
 
 ### After merging AAP-48
 
-The two migrations are not applied to the project by the merge. Run from the
+The three migrations are not applied to the project by the merge. Run from the
 repository root on `main`:
 
 ```sh
 supabase login                                   # once per computer
 supabase link --project-ref <project-ref>        # Settings → General → Project ID
-supabase db push --dry-run                       # must list only the two AAP-48 files:
+supabase db push --dry-run                       # must list only the three AAP-48 files:
                                                  #   20261221120000_settings_prompts.sql
                                                  #   20261221120100_create_specialist_audit.sql
+                                                 #   20261221120200_settings_history.sql
 supabase db push
 ```
 
@@ -68,6 +74,7 @@ Then check in the SQL editor:
 ```sql
 select key, version, updated_at from public.settings;          -- 2 rows, version 1
 select count(*) from public.audit_events where actor_id is not null;  -- 0
+select count(*) from public.settings_history;                  -- 0
 select has_function_privilege('authenticated',
   'public.create_specialist_row(uuid, uuid, public.specialist_role, text)', 'execute');  -- false
 ```

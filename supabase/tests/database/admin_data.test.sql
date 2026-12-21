@@ -1,10 +1,11 @@
--- AAP-48: who may read and change the settings, who may create specialists,
--- and the audit of specialist changes (docs/security/roles.md, rows 17 to 21,
--- 23 and 28). Run with `supabase test db`; everything is rolled back.
+-- AAP-48: who may read and change the settings and their history, who may
+-- create specialists, and the audit of specialist and setting changes
+-- (docs/security/roles.md, rows 17 to 21, 23, 28 and 36). Run with
+-- `supabase test db`; everything is rolled back.
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(49);
+select plan(65);
 
 -- Fixtures: user A, specialist A, an admin, and a fresh auth account N for
 -- a new specialist. IDs are fixed so the checks can name them.
@@ -118,6 +119,64 @@ select throws_ok($$insert into public.specialists (user_id, role, display_name)
                    values ('0e000000-0000-0000-0000-00000000000e', 'lawyer', 'N')$$,
                  '42501', null, 'admin cannot insert a specialist directly');
 select pg_temp.sign_out();
+
+-- 4a. History: the admin's change kept the old text with its version and the
+-- admin, and the audit names the key and the new version, without text.
+select is((select count(*)::int from public.settings_history), 1,
+          'only the admin''s change is in the history, not the same text or failed attempts');
+select ok((select value like 'Ты помогаешь искать статьи%' and version = 1
+                  and actor_id = 'ad000000-0000-0000-0000-0000000000ad'
+           from public.settings_history where key = 'ai_lawyer_rewrite_prompt'),
+          'the history keeps the replaced text, its version and the admin');
+select is((select changed_at from public.settings_history where key = 'ai_lawyer_rewrite_prompt'),
+          now(), 'the history keeps the time of the change');
+select is((select count(*)::int from public.audit_events
+           where operation = 'setting_changed'
+             and actor_id = 'ad000000-0000-0000-0000-0000000000ad'
+             and details = '{"key": "ai_lawyer_rewrite_prompt", "version": 2}'::jsonb),
+          1, 'the change is audited with the admin, the key and the new version');
+select ok(not exists (select 1 from public.audit_events
+                      where details ? 'value' or details::text like '%Ты помогаешь%'
+                         or details::text like '%new rewrite prompt%'),
+          'the audit holds no prompt text');
+select is_empty($$select 1 from pg_publication_tables where tablename = 'settings_history'$$,
+                'settings_history is not sent through Realtime');
+
+select pg_temp.sign_in('ad000000-0000-0000-0000-0000000000ad');
+select is((select count(*)::int from public.settings_history), 1, 'admin reads the history');
+select throws_ok($$insert into public.settings_history (key, version, value)
+                   values ('ai_lawyer_rewrite_prompt', 9, 'x')$$, '42501', null,
+                 'admin cannot add to the history');
+select throws_ok($$update public.settings_history set value = 'x'$$, '42501', null,
+                 'admin cannot change the history');
+select throws_ok($$delete from public.settings_history$$, '42501', null,
+                 'admin cannot delete the history');
+select pg_temp.sign_out();
+
+select pg_temp.sign_in('a0000000-0000-0000-0000-00000000000a');
+select is_empty($$select * from public.settings_history$$, 'user cannot read the history');
+select throws_ok($$insert into public.settings_history (key, version, value) values ('k', 1, 'x')$$,
+                 '42501', null, 'user cannot add to the history');
+select pg_temp.sign_out();
+
+select pg_temp.sign_in('5a000000-0000-0000-0000-00000000005a');
+select is_empty($$select * from public.settings_history$$, 'specialist cannot read the history');
+select throws_ok($$insert into public.settings_history (key, version, value) values ('k', 1, 'x')$$,
+                 '42501', null, 'specialist cannot add to the history');
+select pg_temp.sign_out();
+
+set local role anon;
+select throws_ok($$select * from public.settings_history$$, '42501', null,
+                 'anon cannot read the history');
+reset role;
+
+-- A change with the secret key or SQL is kept too, without an actor.
+set local role service_role;
+update public.settings set value = 'changed by the service' where key = 'ai_lawyer_system_prompt';
+reset role;
+select ok((select actor_id is null and version = 1 and value like 'Ты помогаешь людям%'
+           from public.settings_history where key = 'ai_lawyer_system_prompt'),
+          'a change without a signed-in admin is kept without an actor');
 
 -- 5. The service (service_role, no auth.uid()) reads the prompts and creates
 -- specialists only for an admin.

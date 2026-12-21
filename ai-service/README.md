@@ -35,6 +35,7 @@ changed ones are updated, and articles that disappeared are removed.
 | Method | Path | What it does |
 |---|---|---|
 | `POST` | `/ask` | Question from the app. Needs `Authorization: Bearer <user token>` and `{"question": "..."}` |
+| `POST` | `/admin/specialists` | New specialist account, for an admin only (AAP-48, see below) |
 | `GET` | `/health` | Quick check that the process answers (Render health check) |
 | `GET` | `/warmup` | Loads the embedding model. Call it a minute before a demo: the free Render plan sleeps after 15 minutes without requests |
 
@@ -70,7 +71,8 @@ How a question is handled:
    now provided by the model (rule 3 of the answer prompt), see
    `data/README.md`.
 7. Otherwise the LLM gets the question as the user wrote it and the article
-   texts and is told to answer only from them, citing article numbers. If it
+   texts and is told to answer only from them, citing article numbers. Both
+   prompts come from the database, see "Prompts in the database". If it
    gives no usable answer, `/ask` returns `503`; see "Time limits and the
    repeated request".
 
@@ -152,6 +154,60 @@ The rest were `503` ("high demand") from Google or timeouts.
 2027-05-07 (https://ai.google.dev/gemini-api/docs/deprecations). The
 replacement is `gemini-3.5-flash-lite`, set through `LLM_MODEL`.
 
+## Prompts in the database (AAP-48)
+
+The answer prompt and the rewriting prompt are kept in the Supabase table
+`settings` (keys `ai_lawyer_system_prompt` and `ai_lawyer_rewrite_prompt`).
+The admin changes them; the app and the specialists cannot read them. The
+service reads both with the secret key before a question, at most once in
+5 minutes (`app/prompts.py`), so a change takes effect within 5 minutes. Each
+change raises `version` in the table, keeps the replaced text in
+`settings_history` and writes `setting_changed` with the admin, the key and the
+new version to `audit_events` (`supabase/README.md`).
+
+If the database does not answer within 1.5 s or answers with an error, the
+service uses the prompts it read last or, after a restart, the built-in ones
+in `app/llm.py`, and tries again after a minute. The built-in prompts are the
+initial values of the table; `tests/test_prompts.py` checks that the migration
+holds the same text. To change a prompt for good, change both the table and
+`app/llm.py`. The log gets one line when the prompts cannot be read, with the
+error type only: no prompt text, no version and no question.
+
+## Creating specialists (AAP-48)
+
+`POST /admin/specialists` with `Authorization: Bearer <admin token>` and
+
+```json
+{"email": "lawyer@example.com", "display_name": "Имя для чата", "role": "lawyer"}
+```
+
+`role` is `lawyer` or `psychologist`. The service checks the token with
+Supabase Auth and that the caller has a row in `admins`, then creates a
+confirmed auth account with a random temporary password and the `specialists`
+row through `create_specialist_row`. The database writes `specialist_created`
+to `audit_events` with the admin's ID. If the row fails, the auth account is
+deleted again.
+
+| Status | When |
+|---|---|
+| `201` | Created. Body: `specialist` (`id`, `email`, `role`, `display_name`, `is_active`, `created_at`) and `temporary_password`, with `Cache-Control: no-store` |
+| `401` | No token or an expired one |
+| `403` | The caller is not an admin. Nothing is created |
+| `409` | An account with this email already exists |
+| `422` | Invalid email, a name that is empty or longer than 100 characters, or another role |
+| `503` | Supabase did not answer or failed. The log line names the status, never the email or the password |
+
+The temporary password is shown to the admin once; the service does not keep
+or log it. The admin gives it to the specialist in person and does not keep a
+copy. The specialist changes it after the first sign-in; the screen for
+changing the password comes in AAP-76.
+
+The specialist web calls this from the browser, so its address must be in
+`ADMIN_WEB_ORIGINS` (comma-separated). On Render it is set in `render.yaml`:
+`https://aap-admin-web.vercel.app,http://localhost:5173`, the deployed
+specialist web and the local one. Without it no browser page can call the
+service; the app is not a browser and does not need it.
+
 ## Gemini and user data
 
 Checked on 2026-12-16 in the Gemini API terms
@@ -174,6 +230,19 @@ provider changes, check its rules again and update this section.
 
 `render.yaml` in the repository root describes the service (free plan,
 512 MB). In Render: New → Blueprint → this repository, then enter
-`SUPABASE_URL`, `SUPABASE_SECRET_KEY` and `LLM_API_KEY`. `LLM_BASE_URL` and
-`LLM_MODEL` are set in the file. The embedding model is downloaded during the
-build. After the deploy open `/warmup` once.
+`SUPABASE_URL`, `SUPABASE_SECRET_KEY` and `LLM_API_KEY`. `LLM_BASE_URL`,
+`LLM_MODEL` and `ADMIN_WEB_ORIGINS` are set in the file. The embedding model
+is downloaded during the build. After the deploy open `/warmup` once.
+
+After merging AAP-48:
+
+1. Apply the migrations (`supabase/README.md`, "After merging AAP-48").
+2. `ADMIN_WEB_ORIGINS` comes from `render.yaml` with the Blueprint sync. If
+   Render → the service → Environment does not show it after the deploy, sync
+   the Blueprint or add it there with the value from `render.yaml`.
+3. If the merge did not start a deploy (auto-deploy off), use Manual Deploy →
+   Deploy latest commit.
+4. Check `GET /health`, then the AI lawyer with
+   `node scripts/check-ai.mjs` in `mobile/` (or the Integration checks
+   workflow, check `ai`). The Render log must have no line
+   "Prompts not read from the database".

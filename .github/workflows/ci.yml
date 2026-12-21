@@ -104,3 +104,7 @@ jobs:
             diff <(echo "$files") <(echo "$applied") || true
             exit 1
           fi
+
+      # pgTAP tests in supabase/tests (AAP-48), against the same local database.
+      - name: Database tests
+        run: supabase test db

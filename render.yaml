@@ -31,8 +31,7 @@ services:
         value: gemini-3.1-flash-lite
       - key: LLM_TIMEOUT_SECONDS
         value: "10"
-      # Addresses of the specialist web for /admin/specialists (AAP-48),
-      # entered in the Render dashboard, for example
-      # https://aap-admin-web.vercel.app,http://localhost:5173
+      # Addresses of the specialist web allowed to call /admin/specialists
+      # from a browser (AAP-48). Not a secret.
       - key: ADMIN_WEB_ORIGINS
-        sync: false
+        value: https://aap-admin-web.vercel.app,http://localhost:5173

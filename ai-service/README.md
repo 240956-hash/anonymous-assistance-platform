@@ -203,9 +203,10 @@ copy. The specialist changes it after the first sign-in; the screen for
 changing the password comes in AAP-76.
 
 The specialist web calls this from the browser, so its address must be in
-`ADMIN_WEB_ORIGINS` (comma-separated, for example
-`https://aap-admin-web.vercel.app,http://localhost:5173`). Without it no browser page
-can call the service; the app is not a browser and does not need it.
+`ADMIN_WEB_ORIGINS` (comma-separated). On Render it is set in `render.yaml`:
+`https://aap-admin-web.vercel.app,http://localhost:5173`, the deployed
+specialist web and the local one. Without it no browser page can call the
+service; the app is not a browser and does not need it.
 
 ## Gemini and user data
 
@@ -229,16 +230,16 @@ provider changes, check its rules again and update this section.
 
 `render.yaml` in the repository root describes the service (free plan,
 512 MB). In Render: New → Blueprint → this repository, then enter
-`SUPABASE_URL`, `SUPABASE_SECRET_KEY` and `LLM_API_KEY`. `LLM_BASE_URL` and
-`LLM_MODEL` are set in the file. The embedding model is downloaded during the
-build. After the deploy open `/warmup` once.
+`SUPABASE_URL`, `SUPABASE_SECRET_KEY` and `LLM_API_KEY`. `LLM_BASE_URL`,
+`LLM_MODEL` and `ADMIN_WEB_ORIGINS` are set in the file. The embedding model
+is downloaded during the build. After the deploy open `/warmup` once.
 
 After merging AAP-48:
 
 1. Apply the migrations (`supabase/README.md`, "After merging AAP-48").
-2. In Render → the service → Environment, add `ADMIN_WEB_ORIGINS`, for example
-   `https://aap-admin-web.vercel.app,http://localhost:5173`. Saving it
-   redeploys the service.
+2. `ADMIN_WEB_ORIGINS` comes from `render.yaml` with the Blueprint sync. If
+   Render → the service → Environment does not show it after the deploy, sync
+   the Blueprint or add it there with the value from `render.yaml`.
 3. If the merge did not start a deploy (auto-deploy off), use Manual Deploy →
    Deploy latest commit.
 4. Check `GET /health`, then the AI lawyer with

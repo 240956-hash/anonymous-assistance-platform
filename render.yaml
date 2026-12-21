@@ -30,4 +30,4 @@ services:
       - key: LLM_MODEL
         value: gemini-3.1-flash-lite
       - key: LLM_TIMEOUT_SECONDS
-        value: "13"
+        value: "10"

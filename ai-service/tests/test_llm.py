@@ -8,7 +8,8 @@ import pytest
 
 from app import llm
 from app.config import Settings
-from app.llm import SYSTEM_PROMPT, LlmBusy, LlmError, ask_llm, build_messages
+from app.llm import (REWRITE_PROMPT, SYSTEM_PROMPT, LlmBusy, LlmError, ask_llm, build_messages,
+                     rewrite_question)
 from app.retrieval import Article
 
 SETTINGS = Settings(
@@ -139,7 +140,7 @@ def test_timeout_is_repeated_once_in_the_rest_of_the_budget(clock):
     provider = Provider(clock, TIMEOUT, (1, reply("Ответ.")))
 
     assert run_llm(provider) == "Ответ."
-    assert provider.limits == [7, 6]
+    assert provider.limits == [6, 4]
     assert clock.pauses == []
 
 
@@ -149,7 +150,7 @@ def test_two_timeouts_are_llm_error_within_the_budget(clock):
     with pytest.raises(LlmError) as failure:
         run_llm(provider)
     assert not isinstance(failure.value, LlmBusy)
-    assert provider.limits == [7, 6]
+    assert provider.limits == [6, 4]
     assert clock.now == 100 + SETTINGS.llm_timeout_seconds
 
 
@@ -159,7 +160,7 @@ def test_refusal_and_then_timeout_is_busy_within_the_budget(clock, status):
 
     with pytest.raises(LlmBusy):
         run_llm(provider)
-    assert provider.limits == [7, 10]  # 13 - 1 s of the answer - 2 s of the pause
+    assert provider.limits == [6, 7]  # 10 - 1 s of the answer - 2 s of the pause
     assert clock.now == 100 + SETTINGS.llm_timeout_seconds
 
 
@@ -239,3 +240,51 @@ def test_other_errors_are_not_repeated(clock):
     with pytest.raises(LlmError) as failure:
         run_llm(provider)
     assert len(sent) == 1 and not isinstance(failure.value, LlmBusy)
+
+
+def run_rewrite(handler, settings=SETTINGS):
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            return await rewrite_question(http, settings, "Он забрал мой паспорт")
+
+    return asyncio.run(run())
+
+
+def test_rewriting_sends_only_the_prompt_and_the_question():
+    sent = []
+
+    def provider(request):
+        sent.append(request)
+        return reply(" Изъятие документов;\nсамоуправство ")
+
+    assert run_rewrite(provider) == "Изъятие документов; самоуправство"
+    body = json.loads(sent[0].content)
+    assert set(body) == {"model", "messages", "temperature", "max_tokens"}
+    assert body["messages"] == [
+        {"role": "system", "content": REWRITE_PROMPT},
+        {"role": "user", "content": "<question>\nОн забрал мой паспорт\n</question>"},
+    ]
+
+
+def test_long_rewriting_is_cut():
+    assert len(run_rewrite(lambda request: reply("а" * 5_000))) == llm.MAX_REWRITTEN_CHARS
+
+
+def test_rewriting_gets_its_own_short_limit(clock):
+    provider = Provider(clock, TIMEOUT)
+
+    assert run_rewrite(provider) is None
+    assert provider.limits == [SETTINGS.rewrite_timeout_seconds]
+
+
+def test_rewriting_survives_a_lost_connection():
+    def provider(request):
+        raise httpx.ConnectError("down")
+
+    assert run_rewrite(provider) is None
+
+
+def test_rewrite_prompt_is_not_fitted_to_the_control_questions():
+    # Terms of the articles that the search missed must come from the model.
+    for hint in ("сталкинг", "преследован", "принуждение", "вступлени", "истязан", "побо", "прожива"):
+        assert hint not in REWRITE_PROMPT.lower()

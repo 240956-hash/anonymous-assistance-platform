@@ -23,7 +23,8 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 python -m pytest -q tests
 python -m scripts.ingest_laws
-python -m scripts.search_check
+python -m scripts.search_check                # 13 control questions
+python -m scripts.search_check --set tuning   # 20 tuning questions
 ```
 
 `ingest_laws` can be run again at any time: unchanged articles are skipped,
@@ -56,25 +57,43 @@ How a question is handled:
 4. A word check looks for a threat to life and sets `sos`. It runs before the
    search, so `sos` comes back even with `413`, `429` and `503`. The app shows
    the SOS screen whenever `sos` is `true`.
-5. The question becomes a vector and `match_law_chunks` returns up to 5
-   articles with similarity of at least 0.75 (`MIN_SIMILARITY`, tuned only on
-   the 13 control questions, AAP-45 and AAP-46).
+5. The law is searched twice at once: by the question and by the question
+   rewritten into legal terms by the LLM (AAP-79). Each text becomes a vector,
+   `match_law_chunks` finds the nearest articles, and the 5 most similar ones
+   of both searches with similarity of at least 0.75 (`MIN_SIMILARITY`) are
+   used. If the rewriting fails or is late, the search by the question is
+   enough. The measurements are in `data/README.md`.
 6. No suitable article: the answer says so and points to the lawyer in the
-   app. The LLM is not called.
-7. Otherwise the LLM gets the question and the article texts and is told to
-   answer only from them, citing article numbers. If it gives no usable
-   answer, `/ask` returns `503`; see "Time limits and the repeated request".
+   app. The LLM is not asked for an answer. In the measurements this no
+   longer happened: the threshold of 0.75 cut off nothing, and unrelated
+   questions passed it with a high similarity. The refusal to answer them is
+   now provided by the model (rule 3 of the answer prompt), see
+   `data/README.md`.
+7. Otherwise the LLM gets the question as the user wrote it and the article
+   texts and is told to answer only from them, citing article numbers. If it
+   gives no usable answer, `/ask` returns `503`; see "Time limits and the
+   repeated request".
 
 Time limits and the repeated request:
 
-- All work with the LLM provider for one question fits into 13 s
-  (`LLM_TIMEOUT_SECONDS`), counted from the start of the first request. There
-  are never more than two requests.
-- The first request may take up to 7 s (`LLM_FIRST_ATTEMPT_SECONDS`). Usually
+- The whole `/ask` takes at most 14 s (`ASK_TIMEOUT_SECONDS`), so that with the
+  network between the app and the service the answer comes within 15 s. Every
+  step gets no more than what is left of them.
+- The rewriting may take up to 2.5 s (`REWRITE_TIMEOUT_SECONDS`) and is never
+  repeated. Together with the search by it, it has 4 s.
+- That leaves 10 s for the answer (`LLM_TIMEOUT_SECONDS`, 13 s before the
+  rewriting was added), counted from the start of the first request for it.
+  There are never more than two such requests.
+- The first one may take up to 6 s (`LLM_FIRST_ATTEMPT_SECONDS`). Usually
   the answer comes in 1–4 s, but some requests hang, so after a timeout the
-  question is sent once more at once, with the rest of the 13 s.
+  question is sent once more at once, with the rest of the 10 s.
 - If the provider is over its limit (`429`) or overloaded (`503`), the request
-  is repeated once after a pause of 2 s, also with the rest of the 13 s.
+  is repeated once after a pause of 2 s, also with the rest of the 10 s.
+- One question now takes two requests to the provider, so its limit of
+  requests per minute is reached with half as many questions. Over the limit,
+  the search uses the question alone, and the answer is requested as above.
+  Long runs such as the 30 questions of AAP-62 need pauses between the
+  questions, see `data/README.md`.
 - If less than 3 s would be left for the second request, it is not sent and
   the error comes at once.
 - After `429` or `503` from the provider the app gets `503` with a request to
@@ -83,8 +102,11 @@ Time limits and the repeated request:
 
 What never leaves the service or reaches the logs:
 
-- The LLM provider receives only the question and the article texts: no user ID, token,
-  IP address or chat history.
+- The LLM provider receives only the question (for the rewriting) and the
+  question with the article texts (for the answer): no user ID, token, IP
+  address or chat history.
+- The rewritten question is used only for the search. It is not logged, stored
+  or returned to the app.
 - The only log line per request is method, path, status and time. Uvicorn's
   access log is off (`--no-access-log`), and a malformed body is not echoed
   back.

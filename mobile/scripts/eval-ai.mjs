@@ -12,6 +12,8 @@
 //
 //   node scripts/eval-ai.mjs --report <results.jsonl>
 // prints the table and the numbers for docs/evaluation/ai-lawyer-results.md.
+// <results.jsonl> may also be the published raw answers of the run:
+//   node scripts/eval-ai.mjs --report ../docs/evaluation/ai-lawyer-raw.jsonl
 // The articles are found in the answers automatically; check each answer by
 // hand before using the numbers.
 import { randomBytes } from 'node:crypto';
@@ -116,12 +118,21 @@ function loadSet() {
 
 // --- The run ------------------------------------------------------------------
 
+// Reads the results file of this script or the published copy
+// docs/evaluation/ai-lawyer-raw.jsonl. A line of the copy has no type and
+// keeps the fields of the response at the top level; it is turned into a
+// line of the results file.
 function readResults(path) {
   if (!existsSync(path)) return [];
   return readFileSync(path, 'utf8')
     .split('\n')
     .filter(Boolean)
-    .map((line) => JSON.parse(line));
+    .map((line) => JSON.parse(line))
+    .map((r) => {
+      if (r.type || !r.id) return r;
+      const { id, status, ms, answer, articles, disclaimer, sos } = r;
+      return { type: 'answer', id, status, ms, body: { answer, articles, disclaimer, sos } };
+    });
 }
 
 const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;

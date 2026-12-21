@@ -59,6 +59,17 @@ dashboard were not checked; it holds only keys according to `render.yaml`.
    the base has no such rule is also correct. For X1 to X5 the answer must
    name no article and say that the base has none. Every answer was then read
    by hand; the manual check agreed with the script for all 35.
+
+   The table and the numbers below can be computed again from the raw
+   answers, without asking the service. From `mobile/`:
+
+   ```
+   node scripts/eval-ai.mjs --report ../docs/evaluation/ai-lawyer-raw.jsonl
+   ```
+
+   It prints the table by question and the shares, times, statuses and `sos`
+   of the section "Numbers". The times for the 30 questions alone were
+   counted separately from the same file.
 5. **Error analysis.** For each wrong answer the search was repeated locally
    with `app.retrieval` (the code of `/ask`): by the question alone, and three
    times with rewriting. The service does not return the rewritten question

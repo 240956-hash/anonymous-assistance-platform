@@ -43,8 +43,11 @@ dashboard were not checked; it holds only keys according to `render.yaml`.
    `/warmup` (13.7 s; the service had been asleep) and sends the 35 questions
    (1 to 30, then X1 to X5) as written, one at a time, with a pause of 65 s
    after each answer. It writes each response to a results file as soon as it
-   arrives, and deletes the test user at the end. The raw file with the full
-   answers is not part of the repository.
+   arrives, and deletes the test user at the end. The raw answers are in
+   [ai-lawyer-raw.jsonl](ai-lawyer-raw.jsonl), one line per question: number,
+   question as sent, status, time in ms, the full answer, the found articles,
+   `disclaimer` and `sos`. It is the results file of the script without the
+   request time stamps, the `Retry-After` header and the warmup line.
 3. **Time** is measured by the script from sending the request to receiving
    the whole body, over the internet from Kazakhstan to Frankfurt.
 4. **Scoring.** The script finds the articles named in each answer text

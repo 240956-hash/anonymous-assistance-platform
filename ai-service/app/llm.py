@@ -1,6 +1,9 @@
 """Answer through an LLM only from the found articles (AAP-46, threat I3) and
 rewrite a question into legal terms for the search (AAP-79).
 
+The prompts below are built in. The service takes the current ones from the
+database (app.prompts, AAP-48) and falls back to these.
+
 Any provider with an OpenAI-compatible API works: LLM_BASE_URL, LLM_MODEL and
 LLM_API_KEY select it. The provider receives the question and, for the answer,
 the article texts, nothing else: no user ID, token, IP address or chat history.
@@ -47,13 +50,14 @@ class LlmBusy(LlmError):
     """The provider is over its limit or overloaded, and a retry did not help."""
 
 
-def build_messages(question: str, articles: list[Article]) -> list[dict[str, str]]:
+def build_messages(question: str, articles: list[Article],
+                   system_prompt: str = SYSTEM_PROMPT) -> list[dict[str, str]]:
     blocks = [
         f"[{i}] {a.law_name}, статья {a.article}. {a.title}\n{a.text[:MAX_ARTICLE_CHARS]}"
         for i, a in enumerate(articles, start=1)
     ]
     user = "Статьи:\n\n" + "\n\n".join(blocks) + f"\n\n<question>\n{question}\n</question>"
-    return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
+    return [{"role": "system", "content": system_prompt}, {"role": "user", "content": user}]
 
 
 async def _attempt(http: httpx.AsyncClient, settings: Settings, messages: list[dict[str, str]],
@@ -122,11 +126,12 @@ async def ask_llm(http: httpx.AsyncClient, settings: Settings, messages: list[di
     return _content(response)
 
 
-async def rewrite_question(http: httpx.AsyncClient, settings: Settings, question: str) -> str | None:
+async def rewrite_question(http: httpx.AsyncClient, settings: Settings, question: str,
+                           prompt: str = REWRITE_PROMPT) -> str | None:
     """The question in legal terms, or None if the provider did not give them
     in time. One request without a repeat: the search works without it."""
     messages = [
-        {"role": "system", "content": REWRITE_PROMPT},
+        {"role": "system", "content": prompt},
         {"role": "user", "content": f"<question>\n{question}\n</question>"},
     ]
     try:

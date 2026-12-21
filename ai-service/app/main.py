@@ -15,6 +15,7 @@ import logging
 import time
 from contextlib import asynccontextmanager
 from dataclasses import replace
+from functools import partial
 
 import httpx
 from fastapi import FastAPI, Request
@@ -26,6 +27,7 @@ from starlette.concurrency import run_in_threadpool
 from app import auth, llm, retrieval
 from app.config import load_settings
 from app.limits import RateLimiter
+from app.prompts import PromptStore
 from app.safety import needs_sos
 
 try:
@@ -54,6 +56,7 @@ async def lifespan(app: FastAPI):
     settings = load_settings()
     app.state.settings = settings
     app.state.limiter = RateLimiter(settings.rate_limit, settings.rate_window_seconds)
+    app.state.prompts = PromptStore()
     async with httpx.AsyncClient() as http:
         app.state.http = http
         yield
@@ -135,9 +138,11 @@ async def ask(body: Question, request: Request):
         return error(429, "Слишком много вопросов, попробуйте позже.",
                      {"Retry-After": str(wait)}, sos=sos)
 
+    prompts = await state.prompts.get(state.http, settings)
+    rewrite = partial(llm.rewrite_question, prompt=prompts.rewrite)
     try:
         articles = await asyncio.wait_for(
-            retrieval.find_articles(state.http, settings, question), time_left())
+            retrieval.find_articles(state.http, settings, question, rewrite), time_left())
     except (httpx.HTTPError, asyncio.TimeoutError):
         return error(503, "База законов сейчас недоступна.", sos=sos)
 
@@ -147,7 +152,8 @@ async def ask(body: Question, request: Request):
         # The answer gets its usual time or, after a slow search, what is left.
         limited = replace(settings, llm_timeout_seconds=min(settings.llm_timeout_seconds, time_left()))
         try:
-            answer = await llm.ask_llm(state.http, limited, llm.build_messages(question, articles))
+            answer = await llm.ask_llm(state.http, limited,
+                                       llm.build_messages(question, articles, prompts.system))
         except llm.LlmBusy:
             # Not 429: that status means the user's own limit.
             return error(503, "AI-юрист сейчас перегружен, попробуйте через минуту.", sos=sos)

@@ -5,11 +5,10 @@ database. The RLS policies in `supabase/migrations` are written from it, and
 AAP-60 checks them with the test matrix in Section 5. Threat IDs such as S1 and
 X3 refer to `docs/security/threat-model.md`.
 
-Status: interim revision of 20 December 2026. It describes the migrations in
-`main` at commit `0162e09`. The matrix is implemented except for the parts of
-AAP-48: the `settings` table, the function that creates specialists and the
-audit of specialist changes. They are marked "not built yet" below. AAP-60 has
-not been run yet.
+Status: interim revision of 21 December 2026. It describes the migrations in
+`main` at commit `0162e09` and the changes of AAP-48: the `settings` table, the
+endpoint that creates specialists and the audit of specialist changes. The
+whole matrix is implemented. AAP-60 has not been run yet.
 
 ## 1. Roles
 
@@ -19,7 +18,7 @@ not been run yet.
 | user | A person using the mobile app, signed in anonymously through Supabase | `authenticated` | A row in `users` with `id = auth.uid()` |
 | specialist | A psychologist or lawyer who works on the requests assigned to them | `authenticated` | A row in `specialists` with `user_id = auth.uid()` and `is_active = true` |
 | admin | Manages specialists, help points, guides, resources and settings | `authenticated` | A row in `admins` with `user_id = auth.uid()` |
-| service_role | Server only: the AI lawyer service, and Supabase Edge Functions once there are any | `service_role` | The secret key. Bypasses RLS. |
+| service_role | Server only: the AI lawyer service, which also creates specialists for the admin (Section 4) | `service_role` | The secret key. Bypasses RLS. |
 
 ### Rules
 
@@ -70,7 +69,7 @@ Each cell lists the operations a role may perform and the rows they apply to.
 | Table | anon | user | specialist | admin | service_role |
 |---|---|---|---|---|---|
 | `users` | — | SELECT: own row (`id = auth.uid()`), every column except `recovery_hash`<br>INSERT, UPDATE, DELETE: — (only through the functions in Section 4) | — | — | All |
-| `specialists` | — | — | SELECT: own row (`user_id = auth.uid()`)<br>INSERT, UPDATE, DELETE: — | SELECT: all rows<br>UPDATE: all rows, only `role`, `display_name` and `is_active`<br>DELETE: all rows<br>INSERT: — (only through the create-specialist function, not built yet) | All |
+| `specialists` | — | — | SELECT: own row (`user_id = auth.uid()`)<br>INSERT, UPDATE, DELETE: — | SELECT: all rows<br>UPDATE: all rows, only `role`, `display_name` and `is_active`<br>DELETE: all rows<br>INSERT: — (only through the create-specialist endpoint, Section 4) | All |
 | `admins` | — | — | — | — | All |
 | `requests` | — | SELECT: own requests<br>INSERT: own requests (`user_id = auth.uid()`), and the caller is a user<br>UPDATE: own requests, `status` column only, and only to `closed`<br>DELETE: own requests, only through the delete-request and delete-account functions | SELECT: assigned requests<br>UPDATE: assigned requests, `status` column only<br>INSERT, DELETE: — | — | All |
 | `messages` | — | SELECT: in own requests<br>INSERT: in own requests that are not closed, with `author_id = auth.uid()` and `author_role = 'user'`<br>UPDATE, DELETE: — | SELECT: in assigned requests<br>INSERT: in assigned requests that are not closed, with `author_id = auth.uid()` and `author_role = 'specialist'`<br>UPDATE, DELETE: — | — | All |
@@ -79,7 +78,7 @@ Each cell lists the operations a role may perform and the rows they apply to.
 | `guides` | — | SELECT: published rows<br>INSERT, UPDATE, DELETE: — | SELECT: published rows<br>INSERT, UPDATE, DELETE: — | SELECT, INSERT, UPDATE, DELETE: all rows | All |
 | `resources` | — | SELECT: published rows<br>INSERT, UPDATE, DELETE: — | SELECT: published rows<br>INSERT, UPDATE, DELETE: — | SELECT, INSERT, UPDATE, DELETE: all rows | All |
 | `law_chunks` | — | — | — | — | All (AI lawyer service) |
-| `settings` (not built yet) | — | — | — | SELECT, INSERT, UPDATE, DELETE: all rows | All |
+| `settings` | — | — | — | SELECT: all rows<br>UPDATE: all rows, `value` column only<br>INSERT, DELETE: — | All (the AI lawyer service reads the prompts) |
 
 ### Notes by table
 
@@ -92,8 +91,9 @@ Each cell lists the operations a role may perform and the rows they apply to.
   `public_id` and cannot lock a user out of recovery (X1). The API lets a
   specialist read the internal `requests.user_id` in assigned requests, but the
   specialist web neither requests nor shows it (S3).
-- **`specialists`.** Until the create-specialist function is built (AAP-48),
-  the project owner adds specialists with SQL. Admin cannot change `user_id`,
+- **`specialists`.** The admin adds specialists through the create-specialist
+  endpoint (Section 4). The project owner can still add one with SQL; the
+  audit then records it without an actor. Admin cannot change `user_id`,
   the link to the auth account. Otherwise an admin could point a specialist row
   at their own account and read that specialist's requests.
 - **`admins`.** One row per admin, keyed by `user_id`. Only service_role
@@ -108,9 +108,9 @@ Each cell lists the operations a role may perform and the rows they apply to.
   messages. Assignment is automatic, so admin does not need request texts.
   This is a deliberate minimisation of access. Residual: an admin can create a
   specialist account, sign in with it and receive new requests of its
-  category (threat S5). Creating and changing specialists must be written to
-  `audit_events` (not built yet); beyond that, only organisational rules cover
-  this.
+  category (threat S5). Every creation, change and deletion of a specialist is
+  written to `audit_events` with the admin's ID; beyond that, only
+  organisational rules cover this.
 - **`messages`.** `author_id = auth.uid()` stops a client from writing in
   someone else's name. A message has a `client_id` made by the author's client,
   and the server keeps one message per author and `client_id`, so sending it
@@ -119,9 +119,20 @@ Each cell lists the operations a role may perform and the rows they apply to.
   never edited or deleted one by one. They are deleted together with their
   request or with the user's account (Section 4).
 - **`audit_events`.** Only triggers and server functions write this table.
-  Entries contain no request or message text. For now it records only deletions
-  by users: `request_deleted` with the request ID, and `account_deleted`
-  without an ID.
+  Entries contain no request or message text. It records deletions by users:
+  `request_deleted` with the request ID, and `account_deleted` without an ID.
+  Both have no `actor_id`, so that a request is never linked to its user. A
+  trigger on `specialists` records `specialist_created`, `specialist_updated`
+  and `specialist_deleted` with the specialist's `id` and, in `actor_id`, the
+  admin who made the change. A change made with SQL or with the secret key
+  outside the create-specialist endpoint has no `actor_id`. The entry names
+  no changed columns or values.
+- **`settings`.** Settings that the admin changes and the server reads. Now
+  the two prompts of the AI lawyer: the answer prompt and the prompt that
+  rewrites a question into legal terms. Rows are added only by migrations. The
+  admin changes only `value`; a trigger then raises `version` and sets
+  `updated_at`. Users and specialists cannot read the prompts, and the table is
+  not in Realtime.
 - **`safe_points`, `guides`, `resources`.** Only admin writes them from a
   client. Published rows are open to every signed-in session. A help point with
   a confidential address has no address and no coordinates in the table (X7).
@@ -155,16 +166,17 @@ Each cell lists the operations a role may perform and the rows they apply to.
 ## 4. Server functions
 
 Each function runs either as a Postgres function with `SECURITY DEFINER` and
-a fixed `search_path`, which needs no secret key, or as a Supabase Edge
-Function with service_role. All functions that exist now are Postgres
-functions. Both kinds act with more rights than the caller, so each function
-checks the caller itself. A caller that fails the checks gets an error.
+a fixed `search_path`, which needs no secret key, or in the AI lawyer service
+with service_role. Only creating specialists runs in the service: it needs the
+Auth admin API, which Postgres cannot call. Both kinds act with more rights
+than the caller, so each function checks the caller itself. A caller that
+fails the checks gets an error.
 
 | Function | Runs as | Called by | Checks | Effect |
 |---|---|---|---|---|
 | Register user | Postgres, `SECURITY DEFINER` | The app, once, right after anonymous sign-in | The caller signed in anonymously and has no `users` row yet. A repeated call is rejected. | Creates the `users` row with a random `public_id` and a bcrypt hash of the phrase. Returns only the `public_id`. |
 | Recover access | Postgres, `SECURITY DEFINER` | The app on a new device, from its anonymous session | The caller signed in anonymously and has no `users` row yet. `public_id` and the phrase against `recovery_hash` (bcrypt). At most 5 failed attempts per `public_id` per 15 minutes. The same error for an unknown ID and a wrong phrase (X1). | Moves the account, with its requests and messages, to the caller's auth account and deletes the old one, which signs out the old device. The `public_id` and the phrase stay the same. |
-| Create specialist account (not built yet, AAP-48) | Planned as an Edge Function, service_role | Admin, from the web workspace | The caller has a row in `admins` | Creates the auth account and the `specialists` row linked to it by `user_id`. The only way to add a specialist: there is no self sign-up. |
+| Create specialist account (AAP-48) | `POST /admin/specialists` of the AI lawyer service, service_role. It calls the Postgres function `create_specialist_row`, which only service_role may execute. | Admin, from the web workspace (screens in AAP-76) | A valid session token, checked with Supabase Auth. The caller has a row in `admins`: the service checks this before it creates anything, and `create_specialist_row` checks it again. The new account is not a user or an admin. The email, a name of 1 to 100 characters and the role (`lawyer` or `psychologist`). | Creates a confirmed auth account with a random temporary password and the `specialists` row linked to it by `user_id`, and writes `specialist_created` with the admin as the actor. If the row cannot be created, the auth account is deleted again. Returns the row without `user_id`, and the temporary password once; the service does not log or keep them. The only way to add a specialist: there is no self sign-up. |
 | Delete own request | Postgres, `SECURITY DEFINER` | User, from the app | The caller is a user, and `requests.user_id = auth.uid()` | Deletes the request and all its messages. |
 | Delete own account | Postgres, `SECURITY DEFINER` | User, from the app | The caller is a user with an anonymous auth account. Only the caller's own account is deleted. | Deletes the auth account and, with it, the `users` row and all the user's requests and messages. |
 
@@ -177,8 +189,12 @@ Server-side logic that clients do not call:
   requests go to another one. When a specialist's row is deleted, their open
   requests wait without a specialist in the same way.
 - **Audit.** The two delete functions write `audit_events`, without request or
-  message text. Recording every creation and change of a specialist (S5) is not
-  built yet (AAP-48).
+  message text. A trigger on `specialists` writes every creation, change and
+  deletion of a specialist with the admin who made it (S5).
+- **Prompts.** The AI lawyer service reads both prompts from `settings` with
+  service_role, at most once in 5 minutes. If the database does not answer,
+  it uses the prompts it read last or its built-in copies. Neither the prompts
+  nor their versions are logged.
 - **Retention.** Every night a pg_cron schedule deletes closed requests with
   all their messages 30 days after they were closed (FR12, AAP-47), recovery
   attempts older than a day, and anonymous auth accounts that did not register
@@ -201,7 +217,10 @@ request for each role, and for row 35 one of the closed ones. For row 19 change
 `display_name`: changing `is_active` hands request A to another specialist.
 Rows 9, 21 and 30 remove data, so run them last, in that order. For row 30, deny
 means that user A's account and data remain.
-Rows 18 and 28 can be run only after AAP-48.
+Row 18 uses `POST /admin/specialists` of the AI lawyer service.
+`supabase/tests/database/admin_data.test.sql` checks the database side of rows
+17 to 21, 23 and 28 on a local database (`supabase test db`); AAP-60 still runs
+the matrix against the project.
 
 | # | Operation | User A | User B | Specialist A | Specialist B | Admin |
 |---|---|---|---|---|---|---|
@@ -248,7 +267,8 @@ Also check:
 - When user A creates a request with a chosen `specialist_id` or `status`, the
   insert is rejected or the stored values are the ones the server set.
 - After rows 18 and 19, the creation and the change of the specialist appear in
-  `audit_events` (S5). This fails until AAP-48 adds the audit.
+  `audit_events` with the admin's ID in `actor_id` (S5).
+- The admin cannot add or delete rows in `settings` or set `version` by hand.
 - A deactivated specialist reads no requests and messages.
 - User B subscribes to DELETE events on `requests` and `messages` while user A
   deletes a request. The events hold only the ID of the deleted row (Section 3).
@@ -262,7 +282,7 @@ Threats from `docs/security/threat-model.md` that this matrix addresses:
 | **S1.** A specialist reads conversations not assigned to them | Specialists read and write only in assigned requests. Realtime follows the same rule. | 5, 6, 10, 11, 14, 32 |
 | **S2.** Someone gives themselves the specialist role or an assignment | Roles come only from server tables, never from metadata. Only service_role writes `admins`. Specialists are created only by the server function, and `user_id` cannot be changed. The server sets the assignment. | 7, 17, 18, 20, 22, 29 |
 | **S3.** A specialist tries to identify a user | Specialists have no access to `users`, so they never see `public_id`. They see only assigned requests and their messages. | 1, 34 |
-| **S5.** The admin creates a specialist account and reads new requests through it | Admin has no access to requests and messages. Specialists are created only through the create-specialist function, and every creation and change is written to `audit_events`. The function and the audit are not built yet. | 5, 10, 18, 19 and the `audit_events` check |
+| **S5.** The admin creates a specialist account and reads new requests through it | Admin has no access to requests and messages. Specialists are created only through the create-specialist function, and every creation, change and deletion is written to `audit_events` with the admin's ID. | 5, 10, 18, 19 and the `audit_events` check |
 | **X3.** Reading or changing other users' data with the publishable key | Deny by default, own-row conditions, the author check on messages, no client events on Realtime channels, and no access for anon. | 1–15, 30–32, 34, check without a session |
 
 Tasks that implement and check the matrix:

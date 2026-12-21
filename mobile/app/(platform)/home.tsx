@@ -11,7 +11,6 @@ const colors = PALETTES.light;
 
 // Placeholders: each section gets its own screen in a later task.
 const SECTIONS = [
-  'AI-юрист',
   'Пункты помощи',
   'Инструкции',
   'Материалы',
@@ -45,6 +44,7 @@ function Sections() {
     <>
       <Button title="Новое обращение" onPress={() => router.push('/new-request')} />
       <Button title="Мои обращения" secondary onPress={() => router.push('/requests')} />
+      <Button title="AI-юрист" secondary onPress={() => router.push('/lawyer')} />
       {SECTIONS.map((title) => (
         <View key={title} style={styles.item}>
           <Text style={styles.itemText}>{title}</Text>

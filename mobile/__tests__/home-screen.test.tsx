@@ -68,8 +68,15 @@ test.each<AccountStatus>(['checking', 'failed'])(
   async (status) => {
     await show(status);
     expect(labelled('Новое обращение')).toHaveLength(0);
+    expect(labelled('AI-юрист')).toHaveLength(0);
   },
 );
+
+test('the AI lawyer opens from home once the account is ready', async () => {
+  await show('ready');
+  await press('AI-юрист');
+  expect(mockRoutes).toEqual(['/lawyer']);
+});
 
 test('without a connection the check can be repeated', async () => {
   await show('failed');

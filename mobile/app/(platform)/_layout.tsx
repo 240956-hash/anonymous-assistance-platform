@@ -69,6 +69,7 @@ export default function PlatformLayout() {
             <Stack.Screen name="new-request" options={{ title: 'Новое обращение' }} />
             <Stack.Screen name="requests" options={{ title: 'Мои обращения' }} />
             <Stack.Screen name="request/[id]" options={{ title: 'Обращение' }} />
+            <Stack.Screen name="lawyer" options={{ title: 'AI-юрист' }} />
             <Stack.Screen name="change-code" options={{ title: 'Код входа' }} />
             <Stack.Screen name="delete-account" options={{ title: 'Удаление' }} />
           </Stack.Protected>

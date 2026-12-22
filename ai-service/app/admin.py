@@ -7,7 +7,10 @@ with the admin as the actor. If the row cannot be created, the auth account is
 deleted again, so no account without a role is left behind.
 
 The admin gets the new row and a temporary password, once. The password and the
-email are never logged or stored by the service.
+email are never logged or stored by the service. The account is marked with
+must_change_password in its user_metadata, so that the specialist web asks for
+a new password at the first sign-in (AAP-76). The specialist can edit that
+field, so it only decides whether the web shows the screen.
 """
 
 from __future__ import annotations
@@ -25,6 +28,8 @@ ROLES = ("lawyer", "psychologist")
 MAX_EMAIL_CHARS = 254
 MAX_NAME_CHARS = 100
 PASSWORD_CHARS = 20
+# The user_metadata flag that admin-web reads (admin-web/src/lib/auth.ts).
+MUST_CHANGE_PASSWORD = "must_change_password"
 TIMEOUT_SECONDS = 10.0
 EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 # Auth may demand each kind of character; one of each is always included.
@@ -92,7 +97,8 @@ async def _create_auth_user(http: httpx.AsyncClient, settings: Settings, email: 
                             password: str) -> str:
     response = await http.post(
         f"{settings.supabase_url}/auth/v1/admin/users",
-        json={"email": email, "password": password, "email_confirm": True},
+        json={"email": email, "password": password, "email_confirm": True,
+              "user_metadata": {MUST_CHANGE_PASSWORD: True}},
         headers=_headers(settings),
         timeout=TIMEOUT_SECONDS,
     )

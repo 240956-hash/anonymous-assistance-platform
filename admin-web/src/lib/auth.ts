@@ -57,23 +57,26 @@ export async function loadAccount(userId: string): Promise<Account | null> {
   if (!specialist) {
     return null;
   }
-  return { kind: 'specialist', specialist, mustChangePassword: !(await passwordWasChanged()) };
+  return { kind: 'specialist', specialist, mustChangePassword: await mustChangePassword() };
 }
 
-// A specialist starts with a temporary password that the admin saw (AAP-48)
-// and replaces it after the first sign-in. The web marks the change in the
-// account's user_metadata. The user can edit that field, so it only decides
-// whether the change screen is shown; no access depends on it.
-export const PASSWORD_CHANGED_FIELD = 'password_changed_at';
+// A specialist created by the admin starts with a temporary password that the
+// admin saw (AAP-48). POST /admin/specialists marks such an account with
+// must_change_password = true in its user_metadata; the web then asks for a
+// new password before anything else and clears the flag with the change.
+// Accounts without the flag, created before or with SQL, are not asked. The
+// user can edit user_metadata, so the flag only decides whether the screen is
+// shown; no access depends on it.
+export const MUST_CHANGE_PASSWORD = 'must_change_password';
 
-async function passwordWasChanged(): Promise<boolean> {
+async function mustChangePassword(): Promise<boolean> {
   const { data } = await supabase.auth.getSession();
   const metadata = data.session?.user.user_metadata as Record<string, unknown> | undefined;
-  return typeof metadata?.[PASSWORD_CHANGED_FIELD] === 'string';
+  return metadata?.[MUST_CHANGE_PASSWORD] === true;
 }
 
-// Checks the current password, then sets the new one. Other sessions of the
-// account stay signed in.
+// Checks the current password, then sets the new one and clears the flag in
+// the same request. Other sessions of the account stay signed in.
 export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
   const { data } = await supabase.auth.getSession();
   const email = data.session?.user.email;
@@ -89,7 +92,7 @@ export async function changePassword(currentPassword: string, newPassword: strin
   }
   const { error } = await supabase.auth.updateUser({
     password: newPassword,
-    data: { [PASSWORD_CHANGED_FIELD]: new Date().toISOString() },
+    data: { [MUST_CHANGE_PASSWORD]: false },
   });
   if (error) {
     throw passwordError(error);

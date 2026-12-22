@@ -1,6 +1,8 @@
 # Checks for every pull request to main and every push to main (AAP-53).
 # No job uses secrets or the live Supabase project. The job names (mobile,
 # ai-service, migrations) are the status checks required before a merge.
+# admin-web (AAP-76) is checked too; add it to the required checks in the
+# branch rules of main.
 name: CI
 
 on:
@@ -46,6 +48,39 @@ jobs:
 
       - name: Unit tests
         run: npm test -- --ci
+
+  admin-web:
+    name: admin-web
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: admin-web
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: admin-web/.nvmrc
+          cache: npm
+          cache-dependency-path: admin-web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      # Vitest in Node: no browser, no network and no Supabase.
+      - name: Unit tests
+        run: npm test
+
+      # Type check and production build. Without the VITE_ values the build
+      # still passes (the page would refuse to start); CI never deploys it.
+      - name: Build
+        run: npm run build
 
   ai-service:
     name: ai-service

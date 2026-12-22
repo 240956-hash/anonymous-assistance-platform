@@ -1,20 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import LoginScreen from './components/LoginScreen';
-import Workspace from './components/Workspace';
-import { currentUserId, loadSpecialist, onSessionEnded, signOut, type Specialist } from './lib/auth';
+import SignedIn, { type ReadyState } from './components/SignedIn';
+import { usePath } from './components/usePath';
+import { currentUserId, loadAccount, onSessionEnded, signOut } from './lib/auth';
 import { errorText } from './lib/errors';
 
 type AuthState =
   | { kind: 'loading' }
   | { kind: 'signedOut'; notice: string | null }
   | { kind: 'checkFailed'; message: string }
-  | { kind: 'ready'; specialist: Specialist };
+  | ReadyState;
 
-const NO_ACCESS = 'Нет доступа. Этот кабинет открыт только для специалистов платформы.';
+const NO_ACCESS = 'Нет доступа. Этот кабинет открыт только для специалистов и администраторов платформы.';
 
 export default function App() {
   const [auth, setAuth] = useState<AuthState>({ kind: 'loading' });
+  const [path, navigate] = usePath();
   // Set while this tab signs out itself, so that the end of the session is
   // not reported as unexpected.
   const signingOut = useRef(false);
@@ -29,15 +31,15 @@ export default function App() {
     setAuth({ kind: 'signedOut', notice });
   }, []);
 
-  // Only an active specialist gets past this point. Anyone else is signed
-  // out at once.
+  // Only an admin or an active specialist gets past this point. Anyone else
+  // is signed out at once.
   const verify = useCallback(
     async (userId: string) => {
       setAuth({ kind: 'loading' });
       try {
-        const specialist = await loadSpecialist(userId);
-        if (specialist) {
-          setAuth({ kind: 'ready', specialist });
+        const account = await loadAccount(userId);
+        if (account) {
+          setAuth({ kind: 'ready', account, changingPassword: false });
         } else {
           await endSession(NO_ACCESS);
         }
@@ -108,5 +110,19 @@ export default function App() {
     );
   }
 
-  return <Workspace specialist={auth.specialist} onSignOut={() => void endSession(null)} />;
+  return (
+    <SignedIn
+      auth={auth}
+      path={path}
+      navigate={navigate}
+      setAuth={setAuth}
+      onSignOut={() => {
+        // The next person to sign in in this tab starts from the request
+        // list, not from the address the previous account left open. Only
+        // after the sign-out: until then the admin screen would put its
+        // own address back.
+        void endSession(null).then(() => navigate('/', true));
+      }}
+    />
+  );
 }

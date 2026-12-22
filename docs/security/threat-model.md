@@ -44,7 +44,8 @@ convenience, hiding the fact of use wins.
   Offence Prevention", which replaced Law No. 214-IV on domestic violence
   prevention on 2 March 2026, and of three codes (`ai-service/data/README.md`).
 - **Specialist web**: React app for psychologists and lawyers, to be deployed
-  on Vercel. The screens for the admin are not built yet (AAP-76).
+  on Vercel. Its admin section (AAP-76) is open only to accounts with a row in
+  `admins`.
 
 ### Primary adversary
 
@@ -283,6 +284,6 @@ controls.
 | DELETE events in Realtime (X3) | They are removed from Realtime. | AAP-80 |
 | Warning about call traces (P7) | It is added to the other screens with call buttons: the first-run SOS screen, the connection error screen and the help points. | AAP-77 |
 | Retention of inactive accounts and backups (I6) | Not decided by the team: awaits the supervisor (Section 6). | — |
-| Creating specialists (S2, S5) | The admin creates them through `POST /admin/specialists` of the AI lawyer service, not through a Supabase Edge Function. The secret key stays only in that service on Render (X4), the service is deployed with every merge, and its tests run in CI. Only a caller with a row in `admins` gets an account created, and the database checks the admin again. The admin receives a temporary password once and gives it to the specialist in person. The specialist changes it after the first sign-in; the screen for that comes in AAP-76. | AAP-48 |
+| Creating specialists (S2, S5) | The admin creates them through `POST /admin/specialists` of the AI lawyer service, not through a Supabase Edge Function. The secret key stays only in that service on Render (X4), the service is deployed with every merge, and its tests run in CI. Only a caller with a row in `admins` gets an account created, and the database checks the admin again. The admin receives a temporary password once and gives it to the specialist in person. The specialist web makes the specialist change it at the first sign-in (AAP-76). | AAP-48 |
 | Audit of specialist changes (S5) | Every creation, change and deletion of a `specialists` row is written to `audit_events` with the admin's ID in the new `actor_id` column. Deletions by users stay without `actor_id`. Residual: the entry does not say which columns changed. | AAP-48 |
 | Prompts of the AI lawyer (I3) | Both prompts are kept in the `settings` table. Only the admin reads and changes them, users and specialists cannot see them, and the AI lawyer service reads them with the secret key and keeps them for 5 minutes. Without the database it uses its built-in copies, which match the initial values. Each change raises `version` and sets `updated_at`, keeps the replaced text with its version and the admin in `settings_history`, which only the admin reads, and writes `setting_changed` with the admin, the key and the new version to `audit_events`. Residual: an admin can weaken the rules of the prompt, for example the rule to answer only from the articles; the history shows who did it and allows the old text to be restored. | AAP-48 |

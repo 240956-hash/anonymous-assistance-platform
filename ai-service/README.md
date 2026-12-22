@@ -199,8 +199,8 @@ deleted again.
 
 The temporary password is shown to the admin once; the service does not keep
 or log it. The admin gives it to the specialist in person and does not keep a
-copy. The specialist changes it after the first sign-in; the screen for
-changing the password comes in AAP-76.
+copy. The specialist web makes the specialist change it at the first sign-in
+(AAP-76).
 
 The specialist web calls this from the browser, so its address must be in
 `ADMIN_WEB_ORIGINS` (comma-separated). On Render it is set in `render.yaml`:

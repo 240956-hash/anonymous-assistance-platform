@@ -87,3 +87,24 @@ To create an admin, if there is none yet: Authentication → Users → Add user
 (with Auto Confirm), then
 `insert into public.admins (user_id) values ('<user id>');`. The admin's
 password goes to the team's password manager, like the specialists' ones.
+
+## Admin section of the specialist web (AAP-76)
+
+`20261222120000_admins_read_own_row.sql` lets an admin read their own row in
+`admins` (only the `user_id` column), so that the specialist web opens the
+admin section only for admins. Other accounts read nothing there, and no
+client writes the table (`docs/security/roles.md`, rows 29 and 37;
+`tests/database/admins_read_own.test.sql`).
+
+After merging AAP-76, apply it like the AAP-48 ones above:
+`supabase db push --dry-run` must list only this file, then `supabase db push`.
+Check in the SQL editor:
+
+```sql
+select has_column_privilege('authenticated', 'public.admins', 'user_id', 'select');  -- true
+select has_table_privilege('authenticated', 'public.admins', 'insert');              -- false
+select policyname from pg_policies where tablename = 'admins';                       -- admins_select_own
+```
+
+Until the push the web treats every account as not an admin: specialists
+sign in as before, and the admin gets «Нет доступа».

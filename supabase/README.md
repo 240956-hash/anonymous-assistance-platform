@@ -90,7 +90,7 @@ password goes to the team's password manager, like the specialists' ones.
 
 ## Admin section of the specialist web (AAP-76)
 
-`20261222120000_admins_read_own_row.sql` lets an admin read their own row in
+`20261222140000_admins_read_own_row.sql` lets an admin read their own row in
 `admins` (only the `user_id` column), so that the specialist web opens the
 admin section only for admins. Other accounts read nothing there, and no
 client writes the table (`docs/security/roles.md`, rows 29 and 37;

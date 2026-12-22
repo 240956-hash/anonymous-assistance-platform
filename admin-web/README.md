@@ -52,6 +52,10 @@ Other scripts:
 - `npm test`: unit tests (Vitest, in Node, no browser and no network)
 - `npm run preview`: serve the built `dist/`
 
+CI (`.github/workflows/ci.yml`, job `admin-web`) runs `npm ci`, lint, the
+unit tests and the build for every pull request to `main`, with the Node
+version from `.nvmrc`.
+
 ## Test accounts
 
 | Email | Role |
@@ -85,13 +89,14 @@ repository, chats or task comments. How the accounts were created:
   message, and rejects any other transition; the screen then shows the
   current status and why the action failed.
 
-- **Password change**: a specialist whose account has no
-  `password_changed_at` in its user metadata must replace the password right
-  after signing in, before anything else; «Выйти» is the only other way out.
-  This covers the temporary password from the admin (AAP-48) and also the
-  test accounts above, once. Later the specialist can change it with
-  «Сменить пароль». The current password is checked first. The metadata
-  field only decides whether the screen is shown; no access depends on it.
+- **Password change**: an account created by the admin through
+  `POST /admin/specialists` has `must_change_password: true` in its user
+  metadata. Such a specialist must replace the temporary password right after
+  signing in, before anything else; «Выйти» is the only other way out. The
+  change clears the flag. Accounts without the flag, such as the test
+  accounts above, are not asked. Any specialist can change the password later
+  with «Сменить пароль». The current password is checked first. The flag only
+  decides whether the screen is shown; no access depends on it.
 
 ## Admin section (AAP-76)
 

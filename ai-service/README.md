@@ -183,7 +183,8 @@ error type only: no prompt text, no version and no question.
 
 `role` is `lawyer` or `psychologist`. The service checks the token with
 Supabase Auth and that the caller has a row in `admins`, then creates a
-confirmed auth account with a random temporary password and the `specialists`
+confirmed auth account with a random temporary password and
+`must_change_password: true` in its user metadata, and the `specialists`
 row through `create_specialist_row`. The database writes `specialist_created`
 to `audit_events` with the admin's ID. If the row fails, the auth account is
 deleted again.
@@ -199,8 +200,8 @@ deleted again.
 
 The temporary password is shown to the admin once; the service does not keep
 or log it. The admin gives it to the specialist in person and does not keep a
-copy. The specialist web makes the specialist change it at the first sign-in
-(AAP-76).
+copy. The specialist web sees `must_change_password` and makes the specialist
+change the password at the first sign-in, which clears the flag (AAP-76).
 
 The specialist web calls this from the browser, so its address must be in
 `ADMIN_WEB_ORIGINS` (comma-separated). On Render it is set in `render.yaml`:

@@ -124,3 +124,35 @@ where pubname = 'supabase_realtime' order by 1;                 -- messages, req
 
 Then run Actions → Integration checks → Run workflow with `deletion`: all
 checks pass. Until the push, its two Realtime checks fail on the project.
+
+## Admin section of the specialist web (AAP-76)
+
+`20261222140000_admins_read_own_row.sql` lets an admin read their own row in
+`admins` (only the `user_id` column), so that the specialist web opens the
+admin section only for admins. Other accounts read nothing there, and no
+client writes the table (`docs/security/roles.md`, rows 29 and 37;
+`tests/database/admins_read_own.test.sql`).
+
+### After merging AAP-76
+
+The migration is not applied to the project by the merge. Run from the
+repository root on `main`, linked as above:
+
+```sh
+supabase db push --remote --dry-run              # must list only the AAP-76 file:
+                                                 #   20261222140000_admins_read_own_row.sql
+                                                 # (AAP-80 and AAP-55 files first,
+                                                 #  if they are not applied yet)
+supabase db push --remote
+```
+
+Then check in the SQL editor:
+
+```sql
+select has_column_privilege('authenticated', 'public.admins', 'user_id', 'select');  -- true
+select has_table_privilege('authenticated', 'public.admins', 'insert');              -- false
+select policyname from pg_policies where tablename = 'admins';                       -- admins_select_own
+```
+
+Until the push the web treats every account as not an admin: specialists
+sign in as before, and the admin gets «Нет доступа».

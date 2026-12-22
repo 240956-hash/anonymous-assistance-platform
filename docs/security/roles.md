@@ -5,10 +5,11 @@ database. The RLS policies in `supabase/migrations` are written from it, and
 AAP-60 checks them with the test matrix in Section 5. Threat IDs such as S1 and
 X3 refer to `docs/security/threat-model.md`.
 
-Status: interim revision of 21 December 2026. It describes the migrations in
-`main` at commit `0162e09` and the changes of AAP-48: the `settings` table and
+Status: interim revision of 22 December 2026. It describes the migrations in
+`main` at commit `0162e09`, the changes of AAP-48: the `settings` table and
 its history, the endpoint that creates specialists and the audit of specialist
-and setting changes. The
+and setting changes, and of AAP-76: the admin reads their own row in
+`admins`. The
 whole matrix is implemented. AAP-60 has not been run yet.
 
 ## 1. Roles
@@ -47,7 +48,8 @@ whole matrix is implemented. AAP-60 has not been run yet.
    `SECURITY DEFINER` helpers with a fixed `search_path`: `is_admin()`,
    `current_specialist_id()` and `is_app_user()`. They are in the `private`
    schema, which the API does not expose. Without them, RLS would hide the row
-   in `admins`, which no client role reads, and the check would always fail.
+   in `admins` from every account but its own admin (AAP-76), and the check
+   would always fail.
 
 ### Notation
 
@@ -71,7 +73,7 @@ Each cell lists the operations a role may perform and the rows they apply to.
 |---|---|---|---|---|---|
 | `users` | — | SELECT: own row (`id = auth.uid()`), every column except `recovery_hash`<br>INSERT, UPDATE, DELETE: — (only through the functions in Section 4) | — | — | All |
 | `specialists` | — | — | SELECT: own row (`user_id = auth.uid()`)<br>INSERT, UPDATE, DELETE: — | SELECT: all rows<br>UPDATE: all rows, only `role`, `display_name` and `is_active`<br>DELETE: all rows<br>INSERT: — (only through the create-specialist endpoint, Section 4) | All |
-| `admins` | — | — | — | — | All |
+| `admins` | — | — | — | SELECT: own row (`user_id = auth.uid()`), `user_id` column only<br>INSERT, UPDATE, DELETE: — | All |
 | `requests` | — | SELECT: own requests<br>INSERT: own requests (`user_id = auth.uid()`), and the caller is a user<br>UPDATE: own requests, `status` column only, and only to `closed`<br>DELETE: own requests, only through the delete-request and delete-account functions | SELECT: assigned requests<br>UPDATE: assigned requests, `status` column only<br>INSERT, DELETE: — | — | All |
 | `messages` | — | SELECT: in own requests<br>INSERT: in own requests that are not closed, with `author_id = auth.uid()` and `author_role = 'user'`<br>UPDATE, DELETE: — | SELECT: in assigned requests<br>INSERT: in assigned requests that are not closed, with `author_id = auth.uid()` and `author_role = 'specialist'`<br>UPDATE, DELETE: — | — | All |
 | `audit_events` | — | — | — | SELECT: all rows<br>INSERT, UPDATE, DELETE: — | All |
@@ -99,7 +101,10 @@ Each cell lists the operations a role may perform and the rows they apply to.
   the link to the auth account. Otherwise an admin could point a specialist row
   at their own account and read that specialist's requests.
 - **`admins`.** One row per admin, keyed by `user_id`. Only service_role
-  writes it, and no client role reads it (rule 7).
+  writes it. An admin reads only their own row, so that the specialist web can
+  show the admin section to admins only (AAP-76); other accounts read nothing
+  there. What the web shows is not a permission: every admin action is
+  checked again by RLS or by the AI lawyer service.
 - **`requests`.** When a request is created, the server sets `specialist_id`
   (automatic assignment, Section 4), the initial `status` and `closed_at`.
   Values the client sends for these columns never take effect. The only change
@@ -186,7 +191,7 @@ fails the checks gets an error.
 |---|---|---|---|---|
 | Register user | Postgres, `SECURITY DEFINER` | The app, once, right after anonymous sign-in | The caller signed in anonymously and has no `users` row yet. A repeated call is rejected. | Creates the `users` row with a random `public_id` and a bcrypt hash of the phrase. Returns only the `public_id`. |
 | Recover access | Postgres, `SECURITY DEFINER` | The app on a new device, from its anonymous session | The caller signed in anonymously and has no `users` row yet. `public_id` and the phrase against `recovery_hash` (bcrypt). At most 5 failed attempts per `public_id` per 15 minutes. The same error for an unknown ID and a wrong phrase (X1). | Moves the account, with its requests and messages, to the caller's auth account and deletes the old one, which signs out the old device. The `public_id` and the phrase stay the same. |
-| Create specialist account (AAP-48) | `POST /admin/specialists` of the AI lawyer service, service_role. It calls the Postgres function `create_specialist_row`, which only service_role may execute. | Admin, from the web workspace (screens in AAP-76) | A valid session token, checked with Supabase Auth. The caller has a row in `admins`: the service checks this before it creates anything, and `create_specialist_row` checks it again. The new account is not a user or an admin. The email, a name of 1 to 100 characters and the role (`lawyer` or `psychologist`). | Creates a confirmed auth account with a random temporary password and the `specialists` row linked to it by `user_id`, and writes `specialist_created` with the admin as the actor. If the row cannot be created, the auth account is deleted again. Returns the row without `user_id`, and the temporary password once; the service does not log or keep them. The only way to add a specialist: there is no self sign-up. |
+| Create specialist account (AAP-48) | `POST /admin/specialists` of the AI lawyer service, service_role. It calls the Postgres function `create_specialist_row`, which only service_role may execute. | Admin, from the admin section of the specialist web (AAP-76) | A valid session token, checked with Supabase Auth. The caller has a row in `admins`: the service checks this before it creates anything, and `create_specialist_row` checks it again. The new account is not a user or an admin. The email, a name of 1 to 100 characters and the role (`lawyer` or `psychologist`). | Creates a confirmed auth account with a random temporary password, marked `must_change_password` in its user metadata so that the specialist web asks for a new password at the first sign-in (the flag decides no access), and the `specialists` row linked to it by `user_id`, and writes `specialist_created` with the admin as the actor. If the row cannot be created, the auth account is deleted again. Returns the row without `user_id`, and the temporary password once; the service does not log or keep them. The only way to add a specialist: there is no self sign-up. |
 | Delete own request | Postgres, `SECURITY DEFINER` | User, from the app | The caller is a user, and `requests.user_id = auth.uid()` | Deletes the request and all its messages. |
 | Delete own account | Postgres, `SECURITY DEFINER` | User, from the app | The caller is a user with an anonymous auth account. Only the caller's own account is deleted. | Deletes the auth account and, with it, the `users` row and all the user's requests and messages. |
 
@@ -229,8 +234,9 @@ Rows 9, 21 and 30 remove data, so run them last, in that order. For row 30, deny
 means that user A's account and data remain.
 Row 18 uses `POST /admin/specialists` of the AI lawyer service.
 `supabase/tests/database/admin_data.test.sql` checks the database side of rows
-17 to 21, 23, 28 and 36 on a local database (`supabase test db`); AAP-60 still runs
-the matrix against the project.
+17 to 21, 23, 28 and 36, and `admins_read_own.test.sql` rows 29 and 37, on a
+local database (`supabase test db`); AAP-60 still runs the matrix against the
+project.
 
 | # | Operation | User A | User B | Specialist A | Specialist B | Admin |
 |---|---|---|---|---|---|---|
@@ -270,6 +276,7 @@ the matrix against the project.
 | 34 | Read `recovery_hash` in user A's row | deny | deny | deny | deny | deny |
 | 35 | Send a message in a closed request of user A | deny | deny | deny | deny | deny |
 | 36 | Insert, change or delete rows in `settings_history` | deny | deny | deny | deny | deny |
+| 37 | Read rows in `admins` | deny | deny | deny | deny | own row only |
 
 Also check:
 

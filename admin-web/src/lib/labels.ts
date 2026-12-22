@@ -1,5 +1,6 @@
 import type { SpecialistRole } from './auth';
 import type { RequestCategory, RequestStatus } from './requests';
+import type { ContentLanguage, GuideSituation, ResourceType, SafePointType } from './validation';
 
 export const ROLE_LABELS: Record<SpecialistRole, string> = {
   lawyer: 'Юрист',
@@ -30,4 +31,39 @@ export function formatDate(iso: string): string {
 export function preview(text: string, length = 160): string {
   const line = text.replace(/\s+/g, ' ').trim();
   return line.length > length ? `${line.slice(0, length).trimEnd()}…` : line;
+}
+
+// Admin screens (AAP-76): the values of the content tables' enums.
+
+export const SAFE_POINT_TYPE_LABELS: Record<SafePointType, string> = {
+  crisis_centre: 'Кризисный центр',
+  shelter: 'Убежище',
+  support_centre: 'Центр поддержки',
+};
+
+export const SITUATION_LABELS: Record<GuideSituation, string> = {
+  abuser_nearby: 'Агрессор рядом',
+  locked_in: 'Меня заперли',
+  child_nearby: 'Рядом ребёнок',
+  threatened: 'Мне угрожают',
+  leave_unnoticed: 'Нужно уйти незаметно',
+};
+
+export const RESOURCE_TYPE_LABELS: Record<ResourceType, string> = {
+  podcast: 'Подкаст',
+  book: 'Книга',
+  article: 'Статья',
+};
+
+export const LANGUAGE_LABELS: Record<ContentLanguage, string> = {
+  ru: 'Русский',
+  kk: 'Казахский',
+  en: 'Английский',
+};
+
+const dayFormat = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeZone: 'UTC' });
+
+// A date without time (YYYY-MM-DD), as it is stored.
+export function formatDay(day: string): string {
+  return dayFormat.format(new Date(`${day}T00:00:00Z`));
 }

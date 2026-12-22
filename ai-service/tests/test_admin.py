@@ -101,9 +101,11 @@ def test_admin_creates_a_specialist(client, supabase):
         "display_name": "Айгерим Н.", "is_active": True, "created_at": "2026-12-21T12:00:00+00:00"}
     assert set(body) == {"specialist", "temporary_password"}
     assert response.headers["Cache-Control"] == "no-store"
-    # The auth account gets the password that the admin receives, confirmed.
+    # The auth account gets the password that the admin receives, confirmed,
+    # and the flag that makes the specialist web ask for a new password.
     assert supabase.created == {"email": EMAIL, "password": body["temporary_password"],
-                                "email_confirm": True}
+                                "email_confirm": True,
+                                "user_metadata": {"must_change_password": True}}
     # The row is created in the name of the admin who called, for the audit.
     assert supabase.rpc_body == {"admin_id": ADMIN_ID, "user_id": NEW_USER_ID, "role": "lawyer",
                                  "display_name": "Айгерим Н."}

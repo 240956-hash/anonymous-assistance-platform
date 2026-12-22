@@ -40,7 +40,7 @@ export default function LoginScreen({ notice, onSignedIn }: Props) {
     <main className="login">
       <form className="card login-card" onSubmit={submit}>
         <h1>Кабинет специалиста</h1>
-        <p className="muted">Вход для психологов и юристов платформы.</p>
+        <p className="muted">Вход для психологов, юристов и администраторов платформы.</p>
 
         {message && (
           <p className="alert" role="alert">

@@ -62,11 +62,11 @@ repository root on `main`:
 ```sh
 supabase login                                   # once per computer
 supabase link --project-ref <project-ref>        # Settings → General → Project ID
-supabase db push --dry-run                       # must list only the three AAP-48 files:
+supabase db push --remote --dry-run              # must list only the three AAP-48 files:
                                                  #   20261221120000_settings_prompts.sql
                                                  #   20261221120100_create_specialist_audit.sql
                                                  #   20261221120200_settings_history.sql
-supabase db push
+supabase db push --remote
 ```
 
 Then check in the SQL editor:
@@ -87,3 +87,40 @@ To create an admin, if there is none yet: Authentication → Users → Add user
 (with Auto Confirm), then
 `insert into public.admins (user_id) values ('<user id>');`. The admin's
 password goes to the team's password manager, like the specialists' ones.
+
+## Realtime (AAP-80)
+
+- The `supabase_realtime` publication holds only `requests` and `messages`
+  and sends only INSERT and UPDATE. Realtime does not check RLS for DELETE
+  events, so they are not sent (`docs/security/roles.md`, Section 3). The
+  setting is for the whole publication: a table added later sends no DELETE
+  events either.
+- `tests/database/realtime.test.sql` checks the setting in the local
+  database, and `mobile/scripts/check-deletion.mjs` checks on a live project
+  that a deletion sends no event.
+
+### After merging AAP-80
+
+The migration is not applied to the project by the merge. Supabase CLI v3
+targets the local database by default, so the push needs `--remote`. Run from
+the repository root on `main`:
+
+```sh
+supabase login                                   # once per computer
+supabase link --project-ref <project-ref>        # Settings → General → Project ID
+supabase db push --remote --dry-run              # must list only the AAP-80 file:
+                                                 #   20261222120000_realtime_no_delete.sql
+supabase db push --remote
+```
+
+Then check in the SQL editor:
+
+```sql
+select pubinsert, pubupdate, pubdelete, pubtruncate
+from pg_publication where pubname = 'supabase_realtime';        -- true, true, false, false
+select tablename from pg_publication_tables
+where pubname = 'supabase_realtime' order by 1;                 -- messages, requests
+```
+
+Then run Actions → Integration checks → Run workflow with `deletion`: all
+checks pass. Until the push, its two Realtime checks fail on the project.

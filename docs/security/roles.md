@@ -166,11 +166,12 @@ Each cell lists the operations a role may perform and the rows they apply to.
   send. A new message is written with INSERT on `messages`, which checks the
   policies in Section 2, and the event comes from that change. Otherwise a
   client could put a message with a false author into the channel.
-- Exception: Realtime does not apply RLS to DELETE events
+- Realtime does not apply RLS to DELETE events
   ([Supabase documentation](https://supabase.com/docs/guides/realtime/postgres-changes)),
-  and the publication includes them. Any signed-in client can subscribe to them
-  and receive the ID of a deleted row in `requests` or `messages`. The event
-  has no other columns, and the app and the specialist web do not use it (X3).
+  so the `supabase_realtime` publication sends only INSERT and UPDATE (AAP-80).
+  The setting is for the whole publication, which holds only `requests` and
+  `messages`. Nobody receives an event when a request, a message or an account
+  is deleted, and the app and the specialist web do not need one (X3).
 
 ## 4. Server functions
 
@@ -283,8 +284,9 @@ Also check:
   and the admin, and `audit_events` has `setting_changed` with the key and the
   new version but no text.
 - A deactivated specialist reads no requests and messages.
-- User B subscribes to DELETE events on `requests` and `messages` while user A
-  deletes a request. The events hold only the ID of the deleted row (Section 3).
+- User B subscribes to every event on `requests` and `messages` while user A
+  deletes a request, and receives no event about it (Section 3,
+  `mobile/scripts/check-deletion.mjs`).
 
 ## 6. Traceability
 
@@ -309,4 +311,5 @@ Tasks that implement and check the matrix:
 | AAP-45 | `law_chunks` and its search function |
 | AAP-47 | The delete-request and delete-account functions, and retention |
 | AAP-48 | The `settings` table and its history, the create-specialist function, and audit entries for creating and changing specialists (S5) and for changing settings |
+| AAP-80 | No DELETE events in Realtime (Section 3) |
 | AAP-60 | Checks the matrix with the test matrix (Section 5) |

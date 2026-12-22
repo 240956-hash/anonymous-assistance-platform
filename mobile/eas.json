@@ -1,0 +1,19 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "local"
+  },
+  "build": {
+    "preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://urpodeorvamxvucnupxp.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_4gcKGOfrfLopk4jVNUZsgQ_0i6XLJeB",
+        "EXPO_PUBLIC_AI_SERVICE_URL": "https://aap-ai-lawyer.onrender.com"
+      }
+    }
+  }
+}

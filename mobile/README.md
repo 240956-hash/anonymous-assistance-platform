@@ -149,3 +149,38 @@ phrase, calculator code, platform lock, account status, requests and messages
 without duplicates, Realtime reconnects, closing, deletion, the AI lawyer
 client, its chat and screen). They mock the native
 modules and use no network.
+
+## Build an APK
+
+EAS Build makes the APK in the Expo cloud. It is a test build for the team:
+it installs only on Android (there is no iOS build), it is not a release and
+is not published anywhere. Unlike Expo Go, it uses the name, package, icon,
+backup and permission settings from `app.json`.
+
+The `preview` profile in `eas.json` builds an APK for internal distribution.
+The build does not get `.env` (it is not committed), so the three variables
+are set in `env` of that profile: the Supabase URL, the publishable key and
+the address of the AI lawyer on Render. Only public values belong there, never
+an `sb_secret_` key or a Gemini key. `EXPO_PUBLIC_DEMO_BUILD` is not set, so
+the code is chosen on first run as usual.
+
+Commands, from `mobile/`, with an Expo account:
+
+```sh
+npm install -g eas-cli
+eas login
+eas init
+eas build --platform android --profile preview
+```
+
+`eas init` is needed once: it creates the project on expo.dev and writes its
+ID to `app.json` (`extra.eas.projectId`). Commit that change, so later builds
+use the same project. On the first build EAS offers to generate an Android
+keystore: answer yes. EAS keeps it and signs every later APK with it, so a new
+APK installs over the old one.
+
+Where to get the link: when the build is done, `eas build` prints the link to
+install it. The same build page is on expo.dev, in the project's Builds, and
+`eas build:list --platform android --limit 1` shows it too. Open the link on
+an Android phone, tap «Install» and allow installing apps from this source.
+Anyone with the link can download the APK.

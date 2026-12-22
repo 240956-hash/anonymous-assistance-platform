@@ -62,11 +62,11 @@ repository root on `main`:
 ```sh
 supabase login                                   # once per computer
 supabase link --project-ref <project-ref>        # Settings → General → Project ID
-supabase db push --dry-run                       # must list only the three AAP-48 files:
+supabase db push --remote --dry-run              # must list only the three AAP-48 files:
                                                  #   20261221120000_settings_prompts.sql
                                                  #   20261221120100_create_specialist_audit.sql
                                                  #   20261221120200_settings_history.sql
-supabase db push
+supabase db push --remote
 ```
 
 Then check in the SQL editor:

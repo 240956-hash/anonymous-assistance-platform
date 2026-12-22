@@ -1,5 +1,6 @@
 // AAP-47 check against the real Supabase project: deleting a request and a
-// whole account through the server functions. Run from mobile/:
+// whole account through the server functions. Since AAP-80 it also checks
+// that Realtime sends no DELETE events. Run from mobile/:
 //   node --env-file=.env scripts/check-deletion.mjs
 // Creates anonymous test accounts and deletes them. Phrases are never printed.
 import { randomBytes } from 'node:crypto';
@@ -26,7 +27,34 @@ async function newUser() {
   const { data } = await client.auth.signInAnonymously();
   const phrase = newPhrase();
   const reg = await client.rpc('register_user', { phrase });
+  await client.realtime.setAuth(data.session.access_token);
   return { client, id: data.user.id, publicId: reg.data, phrase };
+}
+
+const TIMEOUT_MS = 15_000;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function waitFor(condition, ms) {
+  const deadline = Date.now() + ms;
+  while (!condition() && Date.now() < deadline) await sleep(100);
+}
+
+// All events of every kind on requests and messages, as an attacker would
+// subscribe. Resolves with true once the server watches both tables.
+function listenToAll(client, sink) {
+  const config = { postgres_changes_options: { wait: true, timeout: TIMEOUT_MS } };
+  const channel = client.channel('all-changes', { config });
+  for (const table of ['requests', 'messages']) {
+    channel.on('postgres_changes', { event: '*', schema: 'public', table }, (payload) =>
+      sink.push({ type: payload.eventType, table, id: payload.new?.id ?? payload.old?.id }),
+    );
+  }
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), TIMEOUT_MS);
+    channel.subscribe((status) => {
+      clearTimeout(timer);
+      resolve(status === 'SUBSCRIBED');
+    });
+  });
 }
 
 let failed = 0;
@@ -47,11 +75,26 @@ check('user B cannot delete a request of A', !!(await b.client.rpc('delete_reque
 const direct = await a.client.from('requests').delete().eq('id', r1.data.id).select('id');
 check('user A cannot delete directly, only through the function', !!direct.error || direct.data.length === 0);
 
+// User B listens to every event on both tables while A deletes request 1.
+const toB = [];
+const bListens = await listenToAll(b.client, toB);
+check('user B subscribes to all events on requests and messages', bListens);
+
 check('user A deletes request 1 through the function', !(await a.client.rpc('delete_request', { request_id: r1.data.id })).error);
 const left = await a.client.from('requests').select('id');
 check('only request 2 is left', left.data?.length === 1 && left.data[0].id === r2.data.id);
 const msgs = await a.client.from('messages').select('id').eq('request_id', r1.data.id);
 check('the messages of request 1 are gone', msgs.data?.length === 0);
+
+// Realtime sends changes in the order of the WAL. Once the INSERT of B's own
+// request, made after the deletion, has arrived, a DELETE event from the
+// deletion would have arrived before it.
+const own = await b.client.from('requests').insert({ user_id: b.id, category: 'legal', text: 'AAP-80 check' }).select('id').single();
+await waitFor(() => toB.some((e) => e.type === 'INSERT' && e.id === own.data?.id), TIMEOUT_MS);
+check('user B receives the INSERT of its own request', toB.some((e) => e.type === 'INSERT' && e.id === own.data?.id));
+check('user B receives no DELETE events', toB.every((e) => e.type !== 'DELETE'));
+check('user B receives no event about request 1 of A', toB.every((e) => e.id !== r1.data.id));
+await b.client.removeAllChannels();
 
 check('user A deletes the whole account', !(await a.client.rpc('delete_my_account')).error);
 check('the old session no longer works', !!(await a.client.auth.refreshSession()).error);

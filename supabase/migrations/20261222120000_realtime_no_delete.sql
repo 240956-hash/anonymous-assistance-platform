@@ -1,0 +1,16 @@
+-- AAP-80: no DELETE events in Realtime. Realtime does not check RLS for
+-- DELETE events, so any signed-in client could subscribe to them and
+-- receive the IDs of deleted requests and messages
+-- (docs/security/threat-model.md, X3).
+--
+-- What a publication sends is set for the whole publication, not per table.
+-- supabase_realtime holds only requests and messages, and the clients listen
+-- only to new messages (INSERT) and status changes (UPDATE): a deleted
+-- request leaves the screens on the next load, never through an event. So
+-- the publication sends only INSERT and UPDATE. TRUNCATE goes too: Realtime
+-- does not send it, and nothing needs it.
+--
+-- A table added to supabase_realtime later gets the same events. The
+-- setting can also be changed in the dashboard (Database → Publications);
+-- tests/database/realtime.test.sql checks it.
+alter publication supabase_realtime set (publish = 'insert, update');

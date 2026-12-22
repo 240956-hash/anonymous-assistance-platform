@@ -6,10 +6,18 @@ type Result = { data: unknown; error: { code?: string; message?: string } | null
 
 export type Call = { table: string; steps: [string, ...unknown[]][] };
 
-export function fakeSupabase(results: Record<string, Result>, session: unknown = null) {
+type AuthAnswer = { error: unknown };
+
+export function fakeSupabase(
+  results: Record<string, Result>,
+  session: unknown = null,
+  auth: { signIn?: AuthAnswer; update?: AuthAnswer } = {},
+) {
   const calls: Call[] = [];
+  const authCalls: [string, unknown][] = [];
   const client = {
     calls,
+    authCalls,
     from(table: string) {
       const call: Call = { table, steps: [] };
       calls.push(call);
@@ -27,6 +35,14 @@ export function fakeSupabase(results: Record<string, Result>, session: unknown =
     },
     auth: {
       getSession: () => Promise.resolve({ data: { session } }),
+      signInWithPassword: (credentials: unknown) => {
+        authCalls.push(['signInWithPassword', credentials]);
+        return Promise.resolve({ data: {}, error: auth.signIn?.error ?? null });
+      },
+      updateUser: (attributes: unknown) => {
+        authCalls.push(['updateUser', attributes]);
+        return Promise.resolve({ data: {}, error: auth.update?.error ?? null });
+      },
     },
   };
   return client;

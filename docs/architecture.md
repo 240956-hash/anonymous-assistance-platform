@@ -22,7 +22,7 @@ The first prototype was built on Django; it is kept in the tag
 |---|---|---|---|---|
 | Mobile app | `mobile/` | React Native with Expo, Android APK built with EAS | The user's phone | People who need help, signed in anonymously |
 | Specialist web | `admin-web/` | React, Vite | Vercel (`aap-admin-web.vercel.app`) | Lawyers, psychologists and the admin, signed in with email and password |
-| Database and backend | `supabase/` | Supabase: PostgreSQL, Auth, PostgREST, Realtime, pgvector, pg_cron | Supabase cloud project | Both clients, through the publishable key and the user's session; the AI lawyer service, through the secret key |
+| Database and backend | `supabase/` | Supabase: PostgreSQL, Auth, PostgREST, Realtime, pgvector, pg_cron | Supabase cloud project, region eu-west-1 | Both clients, through the publishable key and the user's session; the AI lawyer service, through the secret key |
 | AI lawyer service | `ai-service/` | Python 3.12, FastAPI, uvicorn, httpx, fastembed | Render, free plan, Frankfurt, one instance (`render.yaml`) | The mobile app (`/ask`), the specialist web (`/admin/specialists`) |
 | Answer model | none | Gemini `gemini-3.1-flash-lite` through Google's OpenAI-compatible API | Google | Only the AI lawyer service |
 | Embedding model | none | `Xenova/multilingual-e5-small`, 8-bit ONNX | Inside the AI lawyer service, on its CPU | Only the AI lawyer service. Downloaded from Hugging Face during the Render build |
@@ -131,12 +131,17 @@ workflows use neither secret key. Accounts:
 3. The admin sees the temporary password once; the specialist web asks the
    specialist for a new one at the first sign-in.
 
+Specialists are never deleted from the web: the admin switches them off, and
+their open requests go to another active specialist of the same role
+([database.md](database.md), Section 5).
+
 ### Deletion
 
 - The user deletes a request (`delete_request`) or the whole account
   (`delete_my_account`); foreign keys remove the messages and requests with
   them.
-- Every night pg_cron runs `private.run_retention()`: closed requests 30 days
+- Every night at 03:20 UTC (08:20 in Astana) pg_cron runs
+  `private.run_retention()`: closed requests 30 days
   after closing, recovery attempts older than a day, anonymous sign-ins that
   never registered after 7 days.
 

@@ -70,6 +70,12 @@ export default function SosScreen() {
         hint="Пункты помощи"
         onPress={() => router.push('/help-points')}
       />
+      {/* Also part of the yellow level, and also without internet (AAP-71). */}
+      <Button
+        title="Инструкции: что делать"
+        secondary
+        onPress={() => router.push('/guides')}
+      />
       {error && (
         <Text style={styles.error} accessibilityLiveRegion="polite">
           {error}

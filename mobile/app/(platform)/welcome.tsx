@@ -48,6 +48,8 @@ export default function WelcomeScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         {/* Only the calls: they need no account (AAP-69). */}
         <SosButton onPress={() => router.push('/emergency')} />
+        {/* Built into the app: no account and no internet needed (AAP-71). */}
+        <Button title="Инструкции" secondary onPress={() => router.push('/guides')} />
         <View style={styles.top}>
           <Text style={styles.title} accessibilityRole="header">
             Добро пожаловать

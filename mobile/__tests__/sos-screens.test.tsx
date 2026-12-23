@@ -148,6 +148,13 @@ test('yellow leads to the help points', async () => {
   expect(mockRoutes).toEqual(['/help-points']);
 });
 
+test('the guides open from the yellow level', async () => {
+  await show(SosScreen);
+  await press('Инструкции: что делать');
+  expect(opened).toEqual([]);
+  expect(mockRoutes).toEqual(['/guides']);
+});
+
 test('a phone that cannot call says what to do', async () => {
   canOpen = false;
   await show(SosScreen);

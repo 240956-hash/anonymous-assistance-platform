@@ -12,7 +12,6 @@ const colors = PALETTES.light;
 // Placeholders: each section gets its own screen in a later task.
 const SECTIONS = [
   'Пункты помощи',
-  'Инструкции',
   'Материалы',
 ];
 
@@ -24,6 +23,8 @@ export default function HomeScreen() {
       {/* Always here: SOS works without internet, also while the rest is not
           available (AAP-69). */}
       <SosButton onPress={() => router.push('/sos')} />
+      {/* Built into the app, so also open without internet (AAP-71). */}
+      <Button title="Инструкции" secondary onPress={() => router.push('/guides')} />
       {status === 'ready' ? (
         <Sections />
       ) : (

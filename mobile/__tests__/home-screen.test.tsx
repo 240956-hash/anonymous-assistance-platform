@@ -63,6 +63,16 @@ test.each<AccountStatus>(['checking', 'failed', 'ready'])(
   },
 );
 
+// The guides are built into the app, so they too open without internet.
+test.each<AccountStatus>(['checking', 'failed', 'ready'])(
+  'the guides open while the account is %s',
+  async (status) => {
+    await show(status);
+    await press('Инструкции');
+    expect(mockRoutes).toEqual(['/guides']);
+  },
+);
+
 test.each<AccountStatus>(['checking', 'failed'])(
   'the sections that need the account are hidden while it is %s',
   async (status) => {

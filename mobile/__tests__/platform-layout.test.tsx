@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { act, type ReactNode } from 'react';
-import { Linking } from 'react-native';
 import { createRoot, type Root, type TestInstance } from 'test-renderer';
 
 import PlatformLayout from '../app/(platform)/_layout';
@@ -11,6 +10,8 @@ let mockStatus: AccountStatus;
 let mockKnown: boolean;
 // The screens the navigator lets the user open.
 let mockScreens: string[];
+// Where each closed screen leads.
+let mockClosed: Map<string, string>;
 let mockRedirects: string[];
 
 jest.mock('../lib/account-status', () => ({
@@ -29,8 +30,21 @@ jest.mock('expo-router', () => {
   function Stack({ children }: { children: ReactNode }) {
     return children;
   }
-  Stack.Protected = function Protected(props: { guard: boolean; children: ReactNode }) {
-    return props.guard ? props.children : null;
+  Stack.Protected = function Protected(props: {
+    guard: boolean;
+    redirectTo: string;
+    children: ReactNode;
+  }) {
+    if (props.guard) {
+      return props.children;
+    }
+    const { Children, isValidElement } = jest.requireActual<typeof import('react')>('react');
+    Children.forEach(props.children, (child) => {
+      if (isValidElement<{ name: string }>(child)) {
+        mockClosed.set(child.props.name, props.redirectTo);
+      }
+    });
+    return null;
   };
   Stack.Screen = function Screen({ name }: { name: string }) {
     mockScreens.push(name);
@@ -50,15 +64,11 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 
-const FIRST_RUN = ['emergency', 'recover', 'welcome'];
-const OFFLINE = [
-  'guide/[situation]',
-  'guides',
-  'help-points',
-  'home',
-  'sos',
-  'trusted-contact',
-];
+// Need no account: open in every state.
+const GUIDES = ['guide/[situation]', 'guides'];
+const FIRST_RUN = ['emergency', ...GUIDES, 'recover', 'welcome'].sort();
+const WAITING = [...GUIDES, 'waiting'].sort();
+const OFFLINE = [...GUIDES, 'help-points', 'home', 'sos', 'trusted-contact'].sort();
 const READY = [
   'change-code',
   'delete-account',
@@ -84,6 +94,7 @@ async function show(status: AccountStatus, known: boolean) {
   mockStatus = status;
   mockKnown = known;
   mockScreens = [];
+  mockClosed = new Map();
   mockRedirects = [];
   await act(async () => root.render(<PlatformLayout />));
   return [...new Set(mockScreens)].sort();
@@ -101,29 +112,53 @@ afterEach(async () => {
   jest.restoreAllMocks();
 });
 
+// Every closed screen leads to the same one.
+function closedLeadTo(): string[] {
+  return [...new Set(mockClosed.values())];
+}
+
 test.each<AccountStatus>(['none', 'unconfirmed'])(
-  'without an account (%s) only the first-run screens and the emergency calls open',
+  'without an account (%s) only the first-run screens, the emergency calls and the guides open',
   async (status) => {
     expect(await show(status, false)).toEqual(FIRST_RUN);
+    expect(closedLeadTo()).toEqual(['/welcome']);
   },
 );
 
 test.each<AccountStatus>(['checking', 'failed'])(
-  'no screen opens while it is not known whether there is an account (%s)',
+  'only the waiting screen and the guides open while it is not known whether there is an account (%s)',
   async (status) => {
-    expect(await show(status, false)).toEqual([]);
+    expect(await show(status, false)).toEqual(WAITING);
+    expect(closedLeadTo()).toEqual(['/waiting']);
   },
 );
 
 test.each<AccountStatus>(['checking', 'failed'])(
-  'with an account on the phone home and SOS open while it is %s',
+  'with an account on the phone home, SOS and the guides open while it is %s',
   async (status) => {
     expect(await show(status, true)).toEqual(OFFLINE);
+    expect(closedLeadTo()).toEqual(['/home']);
   },
 );
 
-test('a ready account opens everything but the first-run screens', async () => {
+test('a ready account opens everything but the first-run and waiting screens', async () => {
   expect(await show('ready', true)).toEqual(READY);
+  expect([...mockClosed.keys()].sort()).toEqual([...FIRST_RUN.filter((name) => !GUIDES.includes(name)), 'waiting'].sort());
+  expect(closedLeadTo()).toEqual(['/home']);
+});
+
+test.each<[AccountStatus, boolean]>([
+  ['none', false],
+  ['unconfirmed', false],
+  ['checking', false],
+  ['failed', false],
+  ['failed', true],
+  ['ready', true],
+])('the guides are never closed (%s, known: %s)', async (status, known) => {
+  expect(await show(status, known)).toEqual(expect.arrayContaining(GUIDES));
+  for (const name of GUIDES) {
+    expect(mockClosed.has(name)).toBe(false);
+  }
 });
 
 test('a locked platform opens nothing but the calculator', async () => {
@@ -132,16 +167,9 @@ test('a locked platform opens nothing but the calculator', async () => {
   expect(mockRedirects).toContain('/');
 });
 
-test('without internet and without a known account the emergency numbers are there', async () => {
-  const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
-  await show('failed', false);
-  expect(labelled('Повторить')).toHaveLength(1);
-  await press('Угроза жизни');
-  expect(openURL).toHaveBeenCalledWith('tel:102');
-});
-
 test.each<[AccountStatus, boolean]>([
   ['none', false],
+  ['checking', false],
   ['failed', false],
   ['failed', true],
   ['ready', true],

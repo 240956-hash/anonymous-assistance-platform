@@ -66,3 +66,16 @@ test('SOS stays after a registration that failed without internet', async () => 
   await press(SOS);
   expect(mockRoutes).toEqual(['/emergency']);
 });
+
+test('the guides open without creating an account', async () => {
+  await press('Инструкции');
+  expect(mockRoutes).toEqual(['/guides']);
+  expect(mockCreated).toBe(0);
+});
+
+test('the guides stay after a registration that failed without internet', async () => {
+  await press('Начать');
+  expect(labelled('Повторить')).toHaveLength(1);
+  await press('Инструкции');
+  expect(mockRoutes).toEqual(['/guides']);
+});

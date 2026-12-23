@@ -14,7 +14,7 @@ schema.
 |---|---|---|
 | `public` | All tables of the platform and the functions that clients or the AI lawyer service call | yes |
 | `private` | Role helpers, trigger functions, retention, `recovery_attempts` | no. `authenticated` has `usage` only to run the three role helpers inside policies |
-| `extensions` | `vector` (pgvector, created in `law_chunks`), pgcrypto functions `crypt`, `gen_salt`, `digest`, `gen_random_bytes` (provided by Supabase; no migration creates it) | no |
+| `extensions` | `vector` (pgvector, created in `law_chunks`) and pgcrypto (`crypt`, `gen_salt`, `digest`, `gen_random_bytes`). pgcrypto is enabled by default on Supabase, so no migration creates it; the CI job `migrations` applies every migration to an empty database of the Supabase CLI without creating it | no |
 | `cron` | `pg_cron`, created in `data_deletion` | no |
 
 The local database of the Supabase CLI uses PostgreSQL 17
@@ -112,7 +112,7 @@ Who reads and writes what from a client (`authenticated`):
 | Table | User (app) | Specialist (web) | Admin (web) | Policies |
 |---|---|---|---|---|
 | `users` | Reads own row: `id`, `public_id`, `created_at` | none | none | `users_select_own` |
-| `specialists` | none | Reads own row | Reads all; updates `role`, `display_name`, `is_active`; deletes | `specialists_select`, `specialists_update_admin`, `specialists_delete_admin` |
+| `specialists` | none | Reads own row | Reads all; updates `role`, `display_name`, `is_active`. The policy also allows DELETE, but the specialist web offers only switching a specialist off (Section 5) | `specialists_select`, `specialists_update_admin`, `specialists_delete_admin` |
 | `admins` | none | none | Reads own row, `user_id` only | `admins_select_own` |
 | `requests` | Reads and inserts own; updates `status` of own only to `closed` | Reads assigned; updates `status` of assigned | none | `requests_select`, `requests_insert_user`, `requests_close_user`, `requests_update_specialist` |
 | `messages` | Reads and inserts in own requests as `user` | Reads and inserts in assigned requests as `specialist` | none | `messages_select`, `messages_insert` |
@@ -176,6 +176,35 @@ Section 2.
 | `settings` | `settings_after_update`, when `value` changes | Old text to `settings_history`; `setting_changed` to `audit_events` with `details = {key, version}` |
 | `safe_points`, `guides`, `resources` | `*_updated_at` | `updated_at = now()` |
 
+### Switching a specialist off
+
+Deleting a specialist is not provided: the admin section of the specialist web
+has only «Выключить» and «Включить», which set `specialists.is_active`
+(`admin-web/src/lib/specialists.ts`). What the trigger `specialists_reassign`
+and the policies then do:
+
+- **Switching off** (`is_active` from true to false): every request of this
+  specialist whose status is not `closed` gets
+  `specialist_id = private.pick_specialist(category)`, the active specialist
+  of the same role with the fewest open requests (on a tie, the one created
+  first). If there is no such specialist, `specialist_id` becomes null and the
+  request waits. The status and the messages do not change, so the new
+  specialist sees the whole conversation, including the replies of the
+  previous one. Closed requests stay linked to the switched-off specialist.
+- **Access of the switched-off specialist** ends at once:
+  `current_specialist_id()` returns only an active specialist, so they read no
+  requests or messages, only their own row in `specialists`, and the
+  specialist web gives them no access.
+- **Switching on**, and also a new specialist: they take every waiting request
+  of their category (`specialist_id` null, not closed). Requests that went to
+  another specialist when they were switched off do not come back.
+- Each switch writes `specialist_updated` to `audit_events` with the admin.
+
+The confirmation dialog of the web says that open requests go to another
+active specialist of the same role; when there is none, they wait as above.
+
+### Audit actor
+
 The audit actor is `auth.uid()`, or, inside `create_specialist_row` called with
 the secret key, the admin ID it was given (a transaction-local setting
 `app.actor_id`). A change made with SQL or with the secret key elsewhere has no
@@ -204,18 +233,25 @@ actor.
 | One request | `delete_request(id)`, by its user | Its messages (FK cascade). Audit `request_deleted` with the request ID, no actor |
 | An account | `delete_my_account()`, by the user; only anonymous auth accounts | The `users` row, all its requests and their messages, including the specialist's replies (FK cascade from `auth.users`). Audit `account_deleted` without ID or actor |
 | The old device's account | `recover_access` on success | Only the old anonymous auth account, which has no data left: the `users` row has moved to the new one |
-| Closed requests | `run_retention()`, every night at 03:20 (`cron.schedule('aap-retention', '20 3 * * *', ...)`) | Requests closed more than 30 days ago, with their messages. No audit entry |
+| Closed requests | `run_retention()`, every night at 03:20 UTC, 08:20 in Astana (UTC+5) (`cron.schedule('aap-retention', '20 3 * * *', ...)`) | Requests closed more than 30 days ago, with their messages. No audit entry |
 | Recovery attempts | `run_retention()` and every `recover_access` call | Rows older than a day |
 | Anonymous sign-ins that never registered | `run_retention()` | Auth accounts with `is_anonymous`, older than 7 days and without a `users` row |
-| A specialist row | Admin, `DELETE` on `specialists` | `requests.specialist_id` of their requests becomes null (`on delete set null`); messages stay. Audit `specialist_deleted` |
+| A specialist | Not provided: the admin switches them off (Section 5) | none. The `specialists_delete_admin` policy of AAP-40 still allows `DELETE`; it would set `requests.specialist_id` to null (`on delete set null`) and write `specialist_deleted` |
 | A specialist's or admin's auth account | Supabase dashboard or Auth admin API | The `specialists` or `admins` row (FK cascade) |
 | Law articles | `ingest_laws.py` | Rows of articles that disappeared from the law files |
+
+pg_cron runs schedules in the time zone `cron.timezone`, which is GMT by
+default ([pg_cron README](https://github.com/citusdata/pg_cron), checked on
+2026-12-23). The migrations do not change it, and the Supabase documentation
+([Cron](https://supabase.com/docs/guides/cron)) names no other zone. On the
+project it can be seen with `show cron.timezone;`.
 
 The app never deletes rows directly; there is no `DELETE` privilege on
 `requests` or `messages` for clients.
 
-What is not deleted by any code: `audit_events`, `settings_history` and
-`specialists` rows of deactivated specialists. Provider backups and questions
+What is not deleted by any code: `audit_events`, `settings_history` and the
+`specialists` rows of switched-off specialists. Their retention periods are an
+open question (below). Provider backups and questions
 already sent to Gemini are outside the database
 ([security/threat-model.md](security/threat-model.md), I6).
 
@@ -249,19 +285,11 @@ says it has not been run yet.
 
 ## Open questions
 
-1. **Time zone of the retention job.** The migrations do not set
-   `cron.timezone`, so the actual hour of «03:20» depends on the project
-   settings, which were not checked.
-2. **Requests of a deleted specialist.** When a `specialists` row is deleted
-   (not deactivated), their open requests get `specialist_id = null`. They are
-   picked up only when a specialist of the category is added or activated,
-   even if another active one already exists. Is this intended, or should the
-   admin deactivate before deleting?
-3. **Retention of `audit_events` and `settings_history`.** No code deletes
-   them. Is a retention period planned?
-4. **Anonymous sign-ins** are off in the local `supabase/config.jsonc`
-   (`enable_anonymous_sign_ins: false`); the hosted project setting is in the
-   dashboard and was not checked here.
-5. **pgcrypto** is used from the `extensions` schema but no migration creates
-   it. This works on Supabase, where it is installed by default; should a
-   migration create it explicitly?
+1. **Retention periods, for the supervisor.** The code keeps closed requests
+   for 30 days after closing, anonymous sign-ins without registration for
+   7 days and failed recovery attempts for a day. `audit_events` and
+   `settings_history` have no period and are never deleted. All these periods
+   need the supervisor's approval, and the last two need a period of their own.
+2. **Anonymous sign-ins on the project.** They are off in the local
+   `supabase/config.jsonc` (`enable_anonymous_sign_ins: false`); the setting
+   of the hosted project is in the dashboard and was not checked here.

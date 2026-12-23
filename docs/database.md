@@ -20,6 +20,9 @@ schema.
 The local database of the Supabase CLI uses PostgreSQL 17
 (`supabase/config.jsonc`).
 
+Anonymous sign-ins are enabled on the project (checked on 2026-12-23). In the
+local `supabase/config.jsonc` they are off (`enable_anonymous_sign_ins: false`).
+
 ## 2. Migrations
 
 | File | Task | What it adds |
@@ -94,7 +97,7 @@ so the app can refresh its offline copy.
 
 | Table | Columns | Notes |
 |---|---|---|
-| `law_chunks` | `id`, `law_name`, `law_url` (`https://adilet.zan.kz/...`), `edition_date`, `article`, `part` (1 to 100), `title`, `text`, `content_hash`, `embedding vector(384)`, `updated_at` | Unique (`law_name`, `article`, `part`). HNSW index with cosine distance. Written by `ai-service/scripts/ingest_laws.py` |
+| `law_chunks` | `id`, `law_name`, `law_url` (`https://adilet.zan.kz/...`), `edition_date`, `article`, `part` (1 to 100), `title`, `text`, `content_hash`, `embedding vector(384)`, `updated_at` | Unique (`law_name`, `article`, `part`). HNSW index with cosine distance. Written by `ai-service/scripts/ingest_laws.py`. On the project: 112 rows (checked on 2026-12-23), as many as the parts in the law files |
 | `settings` | `key` (primary key), `value` (1 to 20,000 characters), `version`, `updated_at` | Two rows: `ai_lawyer_system_prompt`, `ai_lawyer_rewrite_prompt` |
 | `settings_history` | `key`, `version`, `value`, `changed_at`, `actor_id` | Primary key (`key`, `version`). One row per replaced text |
 
@@ -213,7 +216,8 @@ actor.
 ### Admins, settings and the history of prompts
 
 - An admin is added by the project owner: an auth account in the dashboard,
-  then `insert into public.admins (user_id) values (...)`.
+  then `insert into public.admins (user_id) values (...)`. The project has one
+  admin (checked on 2026-12-23).
 - `settings` holds the two prompts of the AI lawyer. Its rows are added only
   by migrations; the initial values are character for character the built-in
   prompts of `ai-service/app/llm.py` (`ai-service/tests/test_prompts.py`
@@ -244,7 +248,8 @@ pg_cron runs schedules in the time zone `cron.timezone`, which is GMT by
 default ([pg_cron README](https://github.com/citusdata/pg_cron), checked on
 2026-12-23). The migrations do not change it, and the Supabase documentation
 ([Cron](https://supabase.com/docs/guides/cron)) names no other zone. On the
-project it can be seen with `show cron.timezone;`.
+project `show cron.timezone;` returns GMT (checked on 2026-12-23), so the job
+runs at 03:20 UTC.
 
 The app never deletes rows directly; there is no `DELETE` privilege on
 `requests` or `messages` for clients.
@@ -290,6 +295,3 @@ says it has not been run yet.
    7 days and failed recovery attempts for a day. `audit_events` and
    `settings_history` have no period and are never deleted. All these periods
    need the supervisor's approval, and the last two need a period of their own.
-2. **Anonymous sign-ins on the project.** They are off in the local
-   `supabase/config.jsonc` (`enable_anonymous_sign_ins: false`); the setting
-   of the hosted project is in the dashboard and was not checked here.

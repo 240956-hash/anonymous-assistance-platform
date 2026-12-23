@@ -27,7 +27,9 @@ under the answer.
 with `Authorization: Bearer {LLM_API_KEY}`; `render.yaml` sets `LLM_BASE_URL`
 to Google's OpenAI-compatible Gemini endpoint and `LLM_MODEL` to
 `gemini-3.1-flash-lite`. Changing the provider needs only these three
-variables. The replacement model named in `ai-service/README.md` is
+variables. The variables in the Render dashboard match `render.yaml` (checked
+on 2026-12-23); settings that `render.yaml` does not set use the defaults of
+`app/config.py`. The replacement model named in `ai-service/README.md` is
 `gemini-3.5-flash-lite`, for when Google retires 3.1: the
 [Gemini deprecations page](https://ai.google.dev/gemini-api/docs/deprecations)
 gives 2027-05-07 as the earliest possible shutdown of `gemini-3.1-flash-lite`
@@ -48,7 +50,8 @@ violence are kept (`ai-service/data/README.md`, "What is collected").
 | `marriage_and_family_code.txt` | Кодекс РК «О браке (супружестве) и семье» | 2026-08-25 | 32 |
 
 In total 60 articles in 112 parts, as `lawbase/chunking.py` splits the files
-in this commit. The live table was not queried for this document.
+in this commit. The table `law_chunks` on the project has 112 rows (checked on
+2026-12-23), so the live law base matches the files.
 
 Loading (`python -m scripts.ingest_laws`, run by hand with the secret key):
 
@@ -343,9 +346,3 @@ and Gemini, and the deployed service with `mobile/scripts/check-ai.mjs`.
    people under 18 (Section 8). The app only says on the AI lawyer screen that
    it is for users over 18 and does not check the age. Is that enough for the
    prototype, and what is needed before real use?
-2. **Values on Render.** The values in the Render dashboard were not checked;
-   this document assumes they match `render.yaml` and the defaults in
-   `app/config.py`.
-3. **Size of the live law base.** 60 articles in 112 parts is computed from the
-   files; whether `ingest_laws` was run after the last change of the files was
-   not checked.

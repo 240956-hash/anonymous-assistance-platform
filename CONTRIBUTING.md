@@ -20,12 +20,13 @@ A branch contains commits of one person only.
 
 ## Checks
 
-Every pull request to `main` runs `.github/workflows/ci.yml`. Its three jobs
+Every pull request to `main` runs `.github/workflows/ci.yml`. Its four jobs
 appear as checks in the pull request:
 
 | Check | What it runs |
 |---|---|
 | `mobile` | ESLint, `tsc --noEmit` and the Jest unit tests in `mobile/__tests__` |
+| `admin-web` | oxlint, the Vitest unit tests, then `tsc -b` and the Vite build (`npm run build`) |
 | `ai-service` | pytest, with only `requirements-test.txt` installed |
 | `migrations` | every file in `supabase/migrations`, applied to an empty local database by the Supabase CLI |
 
@@ -34,6 +35,7 @@ them locally (Node 24, Python 3, Supabase CLI and Docker):
 
 ```sh
 cd mobile && npm ci && npm run lint && npx tsc --noEmit && npm test
+cd admin-web && npm ci && npm run lint && npm test && npm run build
 cd ai-service && pip install -r requirements-test.txt && python -m pytest -q tests
 supabase db start               # from the repository root
 supabase stop --no-backup       # deletes the local database, so the next start
@@ -47,8 +49,8 @@ in `README.md`.
 
 A failing check blocks the merge only once the repository owner requires it:
 Settings → Branches → branch protection rule for `main` (or Settings → Rules →
-Rulesets) → Require status checks to pass, with `mobile`, `ai-service` and
-`migrations` selected. A check can be selected after it has run at least once.
+Rulesets) → Require status checks to pass, with `mobile`, `admin-web`,
+`ai-service` and `migrations` selected. A check can be selected after it has run at least once.
 
 ## Rules
 

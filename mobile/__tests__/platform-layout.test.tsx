@@ -51,7 +51,14 @@ jest.mock('react-native-safe-area-context', () => ({
 }));
 
 const FIRST_RUN = ['emergency', 'recover', 'welcome'];
-const OFFLINE = ['help-points', 'home', 'sos', 'trusted-contact'];
+const OFFLINE = [
+  'guide/[situation]',
+  'guides',
+  'help-points',
+  'home',
+  'sos',
+  'trusted-contact',
+];
 const READY = [
   'change-code',
   'delete-account',

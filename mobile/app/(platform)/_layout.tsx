@@ -35,8 +35,8 @@ export default function PlatformLayout() {
 
   // Without an account only the first-run screens open, and with one all the
   // others. While the server is asked about the account, or if there is no
-  // internet, a phone that is known to have one opens home and SOS (AAP-69);
-  // any other phone waits here.
+  // internet, a phone that is known to have one opens home, SOS and the
+  // guides (AAP-69, AAP-71); any other phone waits here.
   const firstRun = status === 'none' || status === 'unconfirmed';
   const waiting = !known && !firstRun;
   return (
@@ -61,6 +61,8 @@ export default function PlatformLayout() {
             <Stack.Screen name="sos" options={{ title: 'SOS' }} />
             <Stack.Screen name="trusted-contact" options={{ title: 'Доверенный контакт' }} />
             <Stack.Screen name="help-points" options={{ title: 'Пункты помощи' }} />
+            <Stack.Screen name="guides" options={{ title: 'Инструкции' }} />
+            <Stack.Screen name="guide/[situation]" options={{ title: 'Инструкция' }} />
           </Stack.Protected>
           <Stack.Protected
             guard={status === 'ready'}

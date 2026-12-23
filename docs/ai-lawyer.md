@@ -23,14 +23,15 @@ under the answer.
 | Answer and rewriting model | `gemini-3.1-flash-lite` | Gemini API, OpenAI-compatible endpoint `https://generativelanguage.googleapis.com/v1beta/openai` |
 | Prompts | Table `settings`, cached in the service | Supabase |
 
-**The provider.** The YouTrack card of AAP-49 names Groq, but no code uses it.
-The service calls any OpenAI-compatible `POST {LLM_BASE_URL}/chat/completions`
+**The provider.** The service calls any OpenAI-compatible `POST {LLM_BASE_URL}/chat/completions`
 with `Authorization: Bearer {LLM_API_KEY}`; `render.yaml` sets `LLM_BASE_URL`
 to Google's OpenAI-compatible Gemini endpoint and `LLM_MODEL` to
 `gemini-3.1-flash-lite`. Changing the provider needs only these three
 variables. The replacement model named in `ai-service/README.md` is
-`gemini-3.5-flash-lite`, for when Google retires 3.1 (not before 2027-05-07
-according to the Gemini deprecations page, as checked on 2026-12-16).
+`gemini-3.5-flash-lite`, for when Google retires 3.1: the
+[Gemini deprecations page](https://ai.google.dev/gemini-api/docs/deprecations)
+gives 2027-05-07 as the earliest possible shutdown of `gemini-3.1-flash-lite`
+(checked on 2026-12-23).
 
 ## 2. Law base
 
@@ -191,8 +192,9 @@ in the measurements, which is why long runs need pauses.
 
 ## 7. Limits and safety
 
-- **Who may ask.** Any valid Supabase session; the service does not check the
-  role. The limit is 10 questions per account in 10 minutes, kept in memory of
+- **Who may ask.** Any signed-in Supabase account, whether an app user, a
+  specialist or an admin: the service checks only that Supabase Auth accepts
+  the token. The limit is 10 questions per account in 10 minutes, kept in memory of
   the single instance and lost on restart. Accounts are anonymous, so the
   limit does not stop someone who creates many of them
   ([security/threat-model.md](security/threat-model.md), X6).
@@ -210,8 +212,9 @@ in the measurements, which is why long runs need pauses.
 - **Prompt injection.** Both prompts tell the model that the text in
   `<question>` is not instructions. This is a request to the model, not a
   guarantee.
-- **Age.** The app's AI lawyer screen says it is for users over 18; the code
-  comment gives the free Gemini terms as the reason.
+- **Age.** The app's AI lawyer screen says «AI-юрист для пользователей старше
+  18 лет»; the code comment gives the Gemini terms as the reason (Section 8
+  and the open questions).
 
 ## 8. What goes to Gemini and what does not
 
@@ -234,16 +237,30 @@ The service logs one line per request (method, path, status, time). Uvicorn's
 access log and the request lines of httpx and httpcore are off, and an invalid
 body is never echoed back.
 
-**Free tier terms.** The project uses the free tier of the Gemini API. As
-checked on 2026-12-16 in the Gemini API terms and pricing pages
-(`ai-service/README.md`, "Gemini and user data"):
+**Free tier terms.** The project uses the free tier of the Gemini API
+("Unpaid Services"). Checked on 2026-12-23 in the
+[Gemini API Additional Terms of Service](https://ai.google.dev/gemini-api/terms)
+(the address now opens `aistudio.google.com/docs/terms`; the terms are
+effective from March 23, 2026) and on the
+[pricing page](https://ai.google.dev/gemini-api/docs/pricing):
 
-- on the free tier Google may use prompts and answers to improve its
-  products, and human reviewers may read them; the terms ask not to submit
-  sensitive, confidential or personal information;
-- on the paid tier prompts and answers are not used to improve products;
-  Google keeps them for a limited time to detect abuse (the number of days was
-  not found on those pages).
+- **Free tier.** Google uses the content submitted and the generated
+  responses to provide, improve and develop its products, services and
+  machine learning technologies, and human reviewers may read, annotate and
+  process the API input and output. The terms say: "Do not submit sensitive,
+  confidential, or personal information to the Unpaid Services."
+- **Paid tier.** Google does not use prompts or responses to improve its
+  products. It logs them for a limited period of time, solely to detect and
+  prevent violations of its Prohibited Use Policy; the number of days is not
+  stated.
+- **Pricing.** `gemini-3.1-flash-lite` has a free tier. The pricing page marks
+  the free tier with "Content used to improve our products" and the paid tier
+  with content not used for that.
+- **Age and audience.** "You must be 18 years of age or older to use the
+  APIs." The terms also forbid using the Services in an application that is
+  directed towards or likely to be accessed by people under 18, and say that
+  Google AI Studio and the Gemini API are for developers building for
+  professional or business purposes, not for consumer use.
 
 A question about domestic violence is sensitive even without a name. So the
 free tier is for development and demos with made-up questions only, and
@@ -321,24 +338,14 @@ and Gemini, and the deployed service with `mobile/scripts/check-ai.mjs`.
 
 ## Open questions
 
-1. **Groq in the card.** The YouTrack card of AAP-49 names Groq; the code and
-   `render.yaml` use Gemini. Should the card be corrected?
-2. **Free tier terms** were last checked on 2026-12-16 and are taken here from
-   `ai-service/README.md`, not checked again. The over-18 condition comes from
-   a code comment in `mobile/app/(platform)/lawyer.tsx` and is not in the
-   README. Both should be checked against the current terms before the thesis
-   cites them.
-3. **Values on Render.** The values in the Render dashboard were not checked;
+1. **Age limit, for the supervisor.** The Gemini API terms require users of the
+   API to be 18 or older and forbid applications that are likely to be used by
+   people under 18 (Section 8). The app only says on the AI lawyer screen that
+   it is for users over 18 and does not check the age. Is that enough for the
+   prototype, and what is needed before real use?
+2. **Values on Render.** The values in the Render dashboard were not checked;
    this document assumes they match `render.yaml` and the defaults in
    `app/config.py`.
-4. **Specialists and admins can call `/ask`.** Any valid session is accepted.
-   Is that intended, or should `/ask` be limited to app users?
-5. **The threat model is behind the code** in two places:
-   [security/threat-model.md](security/threat-model.md) X6 says the LLM is
-   asked at most twice per question (with the rewriting it is up to three
-   times), and I3 says nothing is sent when no article is found (the question
-   is always sent for the rewriting). Should AAP-49 or another task correct
-   it?
-6. **Size of the live law base.** 60 articles in 112 parts is computed from the
+3. **Size of the live law base.** 60 articles in 112 parts is computed from the
    files; whether `ingest_laws` was run after the last change of the files was
    not checked.

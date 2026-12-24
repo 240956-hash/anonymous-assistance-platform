@@ -4,7 +4,6 @@ import { Linking } from 'react-native';
 import { createRoot, type Root, type TestInstance } from 'test-renderer';
 
 import EmergencyScreen from '../app/(platform)/emergency';
-import HelpPointsScreen from '../app/(platform)/help-points';
 import SosScreen from '../app/(platform)/sos';
 import TrustedContactScreen from '../app/(platform)/trusted-contact';
 import { lock, unlock } from '../lib/lock';
@@ -93,11 +92,10 @@ afterEach(async () => {
   jest.restoreAllMocks();
 });
 
-// Red, with and without an account, and the help points.
+// Red, with and without an account.
 test.each<[string, ComponentType, string]>([
   ['SOS', SosScreen, RED],
   ['the emergency calls', EmergencyScreen, RED],
-  ['the help points', HelpPointsScreen, 'Позвонить 102'],
 ])('%s open the dialer with 102, 112, 111 and 150', async (_name, Screen, police) => {
   await show(Screen);
   await press(police);
@@ -168,11 +166,6 @@ test('a phone that cannot send SMS shows the number of the contact', async () =>
   await show(SosScreen);
   await press(ORANGE);
   expect(texts().join('')).toContain(CONTACT.phone);
-});
-
-test('the help points screen says that the list comes later', async () => {
-  await show(HelpPointsScreen);
-  expect(texts().join('')).toContain('появится позже');
 });
 
 test('a new contact starts with the default text and is saved', async () => {

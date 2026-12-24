@@ -44,6 +44,7 @@ local `supabase/config.jsonc` they are off (`enable_anonymous_sign_ins: false`).
 | `20261222120000_realtime_no_delete.sql` | AAP-80 | Realtime sends only INSERT and UPDATE |
 | `20261222130000_guides_content.sql` | AAP-55 | Texts of the five guides in Russian |
 | `20261222140000_admins_read_own_row.sql` | AAP-76 | An admin reads their own row in `admins` |
+| `20261224130000_specialists_no_delete.sql` | AAP-82 | The admin cannot delete rows of `specialists` |
 
 A merge does not apply migrations to the project: the owner runs
 `supabase db push --remote` (`supabase/README.md`).
@@ -115,7 +116,7 @@ Who reads and writes what from a client (`authenticated`):
 | Table | User (app) | Specialist (web) | Admin (web) | Policies |
 |---|---|---|---|---|
 | `users` | Reads own row: `id`, `public_id`, `created_at` | none | none | `users_select_own` |
-| `specialists` | none | Reads own row | Reads all; updates `role`, `display_name`, `is_active`. The policy also allows DELETE, but the specialist web offers only switching a specialist off (Section 5) | `specialists_select`, `specialists_update_admin`, `specialists_delete_admin` |
+| `specialists` | none | Reads own row | Reads all; updates `role`, `display_name`, `is_active`. No DELETE: the admin switches a specialist off (Section 5) | `specialists_select`, `specialists_update_admin` |
 | `admins` | none | none | Reads own row, `user_id` only | `admins_select_own` |
 | `requests` | Reads and inserts own; updates `status` of own only to `closed` | Reads assigned; updates `status` of assigned | none | `requests_select`, `requests_insert_user`, `requests_close_user`, `requests_update_specialist` |
 | `messages` | Reads and inserts in own requests as `user` | Reads and inserts in assigned requests as `specialist` | none | `messages_select`, `messages_insert` |
@@ -133,8 +134,8 @@ Further limits:
   `users.recovery_hash`, a specialist or user can change only
   `requests.status`, and the admin cannot change `specialists.user_id`.
 - **Nobody deletes or edits a message** from a client, and no client inserts
-  into `specialists`, `admins`, `audit_events` or `settings_history`, or adds
-  or deletes `settings` rows.
+  into `specialists`, `admins`, `audit_events` or `settings_history`, deletes
+  `specialists` rows, or adds or deletes `settings` rows.
 - **The admin has no access to requests and messages.** Assignment is
   automatic, so the admin does not need them (threat S5 in
   [security/threat-model.md](security/threat-model.md)).
@@ -181,8 +182,10 @@ Section 2.
 
 ### Switching a specialist off
 
-Deleting a specialist is not provided: the admin section of the specialist web
-has only «Выключить» and «Включить», which set `specialists.is_active`
+The admin cannot delete a specialist: `authenticated` has no `DELETE` on
+`specialists` (AAP-82), because deleting the row would leave their open
+requests without a specialist. The admin section of the specialist web has only
+«Выключить» and «Включить», which set `specialists.is_active`
 (`admin-web/src/lib/specialists.ts`). What the trigger `specialists_reassign`
 and the policies then do:
 
@@ -240,8 +243,8 @@ actor.
 | Closed requests | `run_retention()`, every night at 03:20 UTC, 08:20 in Astana (UTC+5) (`cron.schedule('aap-retention', '20 3 * * *', ...)`) | Requests closed more than 30 days ago, with their messages. No audit entry |
 | Recovery attempts | `run_retention()` and every `recover_access` call | Rows older than a day |
 | Anonymous sign-ins that never registered | `run_retention()` | Auth accounts with `is_anonymous`, older than 7 days and without a `users` row |
-| A specialist | Not provided: the admin switches them off (Section 5) | none. The `specialists_delete_admin` policy of AAP-40 still allows `DELETE`; it would set `requests.specialist_id` to null (`on delete set null`) and write `specialist_deleted` |
-| A specialist's or admin's auth account | Supabase dashboard or Auth admin API | The `specialists` or `admins` row (FK cascade) |
+| A specialist | Not from a client: the admin switches them off (Section 5). Only `service_role` or SQL can delete the row | `requests.specialist_id` becomes null (`on delete set null`), so open requests are left without a specialist. Audit `specialist_deleted`, no actor |
+| A specialist's or admin's auth account | Supabase dashboard or Auth admin API | The `specialists` or `admins` row (FK cascade); for a specialist, the same as in the row above |
 | Law articles | `ingest_laws.py` | Rows of articles that disappeared from the law files |
 
 pg_cron runs schedules in the time zone `cron.timezone`, which is GMT by
@@ -278,7 +281,7 @@ already sent to Gemini are outside the database
 
 | Test | What it checks | Where it runs |
 |---|---|---|
-| `supabase/tests/database/admin_data.test.sql` (65 checks) | Access to `settings` and `settings_history`, `create_specialist_row`, audit of specialists and settings | `supabase test db`, CI job `migrations` |
+| `supabase/tests/database/admin_data.test.sql` (70 checks) | Access to `settings` and `settings_history`, `create_specialist_row`, who may delete `specialists` rows, audit of specialists and settings | `supabase test db`, CI job `migrations` |
 | `supabase/tests/database/admins_read_own.test.sql` (12 checks) | Reading and writing `admins` | same |
 | `supabase/tests/database/realtime.test.sql` (5 checks) | What the publication sends and which tables it holds | same |
 | CI job `migrations` | Every migration applies to an empty database | CI |

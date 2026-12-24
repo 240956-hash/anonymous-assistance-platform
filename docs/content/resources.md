@@ -3,7 +3,7 @@
 Podcasts, books and articles about domestic violence and help for survivors
 that the app shows in the "Resources" section (FR11, a Should requirement).
 
-`supabase/migrations/20261224120000_resources_content.sql` loads all
+`supabase/migrations/20261224140000_resources_content.sql` loads all
 15 rows (3 podcasts, 5 books, 7 articles; 11 in Russian, 4 in Kazakh)
 into `public.resources` with `is_published = true`. This file and the
 migration hold the same data: change both together.

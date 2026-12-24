@@ -104,8 +104,41 @@ P and N are the numbers of positive and negative scenarios.
 демо-сценарий проходит без ошибок.**
 
 A scenario that waits for another task is not passed, so FR8, FR9 and NFR6
-cannot reach 100% before AAP-70. The steps of the demo scenario are not in the
-repository; add them before the acceptance run.
+cannot reach 100% before AAP-70, and step 4 of the demo scenario cannot pass.
+
+### 3.3 Demo scenario for the acceptance (ТЗ, section 8)
+
+> открыть калькулятор, войти по коду, показать уровни SOS и ближайшие пункты
+> помощи, открыть инструкцию, задать вопрос AI-юристу, написать психологу и
+> ответить с тестового аккаунта специалиста, нажать быстрый выход
+
+Run it in one go on a real phone 📱 with the APK, and record it in a protocol.
+It passes only if every step passes.
+
+**Before the start:**
+
+- the code is set, the account exists and its phrase is confirmed;
+- the trusted contact is the made-up one from Section 2;
+- `/warmup` of the AI lawyer has answered;
+- `aap.psychologist@example.com` is signed in on the specialist web, on a
+  computer. It must be the only active psychologist, or the request may go to
+  another one.
+
+| Step | Из ТЗ | What to do | Expected result | Scenarios |
+|---|---|---|---|---|
+| 1 | открыть калькулятор | Open the app and count something | An ordinary calculator with the right result | FR1-P1 |
+| 2 | войти по коду | Type the code and «=» | The platform opens | FR1-P2 |
+| 3 | показать уровни SOS | Open SOS. Tap red, go back without calling. Tap orange, go back without sending, delete the draft. | Three levels; the dialer opens with 102, the SMS with the number and the text | FR8-P1, FR8-P2 |
+| 4 | ближайшие пункты помощи | **После AAP-70.** Tap yellow and allow location | The nearest points come first, with phone and hours. Until then only a placeholder with four numbers opens (FR8-P3, FR9-P2), and the step does not pass. | FR8-P5, FR9-P3, FR9-P4 |
+| 5 | открыть инструкцию | Open the guides and one situation | 3 to 7 steps and the source | FR10-P1 |
+| 6 | задать вопрос AI-юристу | Ask a made-up question about the law | An answer within 15 s with the number of the article and the disclaimer | FR7-P1, FR7-P3, NFR5-P2 |
+| 7 | написать психологу и ответить с тестового аккаунта специалиста | Create a psychological request with a made-up text and open its chat; answer from the specialist web | The request appears on the web, and the answer comes to the phone without a reload; the status becomes «Отвечено» | FR4-P1, FR5-P1, FR5-P2, FR6-P1, FR6-P2 |
+| 8 | нажать быстрый выход | Tap «Выход» in the chat, then Back | The calculator within 1 second; the platform does not come back | FR3-P1, FR3-P2, FR3-N1 |
+
+The dialer and the SMS app take the platform to the background, so it locks:
+type the code again after each tap in step 3 (FR3-N2). This is expected, not a
+failure. The platform screens are blank in a screen recording, so film the
+phone with a second device. Delete the test request after the run.
 
 ## 4. Scenarios by requirement
 
@@ -329,13 +362,18 @@ The web has no upload of laws. They are loaded with a script on a computer, so t
 >
 > Проверка: анализ форм, API, таблиц и логов на лишние идентификаторы.
 
-A specialist can read the random internal `user_id` of an assigned request through the API (threat S3); the web never asks for it. Decide before the AAP-60 run whether this counts as an extra identifier: the target is 0.
+**Team decision, 24 December 2026.** The internal `user_id` does not count as
+an extra identifier under NFR1. The ТЗ names the name, phone, email and
+position, and `user_id` is a random UUID that says nothing about the person.
+A specialist can read it through the API, only in requests assigned to them.
+It still shows that two requests come from one user (threat S3), so the
+specialist web does not request it.
 
 | ID | Scenario | Expected result | How it is checked |
 |---|---|---|---|
 | NFR1-P1 | An account, a request and messages are created; then the forms, tables and API answers are reviewed | Only random IDs, the texts and times; the auth account has no email or phone | AAP-60; Integration `auth` (anonymous sign-in) |
 | NFR1-P2 | A question goes to Gemini | Only the question and the articles, no user data | pytest `test_api.py`, `test_llm.py` |
-| NFR1-N1 | URLs, logs and API answers are searched for the ID, name, phone, email and position | 0 findings | AAP-60 |
+| NFR1-N1 | URLs, logs and API answers are searched for the name, phone, email and position of the user | 0 findings; the internal `user_id` is not one (decision above) | AAP-60 |
 | NFR1-N2 📱 | **После AAP-70.** The position is searched for in the traffic (run together with FR9-N5) | 0 findings; distances are counted on the phone | Phone, debug build |
 
 ### NFR2. Проверка доступа на сервере

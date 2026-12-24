@@ -5,7 +5,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = extensions, public;
-select plan(65);
+select plan(70);
 
 -- Fixtures: user A, specialist A, an admin, and a fresh auth account N for
 -- a new specialist. IDs are fixed so the checks can name them.
@@ -207,18 +207,38 @@ select is((select actor_id from public.audit_events
           'ad000000-0000-0000-0000-0000000000ad'::uuid, 'the creation is audited with the admin');
 select is(current_setting('app.actor_id', true), '', 'the actor does not outlive the function');
 
--- 6. Changes and deletion by the admin are audited with the admin.
+-- 6. The admin renames specialists and switches them off, audited with the
+-- admin, but cannot delete their rows (AAP-82).
 select pg_temp.sign_in('ad000000-0000-0000-0000-0000000000ad');
 select lives_ok($$update public.specialists set display_name = 'Specialist A2'
                   where id = '5b000000-0000-0000-0000-00000000005b'$$, 'admin renames specialist A');
-select lives_ok($$delete from public.specialists where id = '5b000000-0000-0000-0000-00000000005b'$$,
-                'admin deletes specialist A');
+select throws_ok($$delete from public.specialists where id = '5b000000-0000-0000-0000-00000000005b'$$,
+                 '42501', null, 'admin cannot delete specialist A');
+select results_eq($$update public.specialists set is_active = false
+                    where id = '5b000000-0000-0000-0000-00000000005b' returning is_active$$,
+                  array[false], 'admin switches specialist A off');
 select is((select count(*)::int from public.audit_events
            where object_id = '5b000000-0000-0000-0000-00000000005b'
              and actor_id = 'ad000000-0000-0000-0000-0000000000ad'
-             and operation in ('specialist_updated', 'specialist_deleted')),
-          2, 'the change and the deletion are audited with the admin');
-select is((select count(*)::int from public.audit_events where operation like 'specialist_%'), 4,
+             and operation = 'specialist_updated'),
+          2, 'both changes are audited with the admin');
+select pg_temp.sign_out();
+
+-- 7. service_role still deletes a row, and deleting an auth account still
+-- removes its row (FK cascade). Both are audited without an actor.
+set local role service_role;
+select lives_ok($$delete from public.specialists where id = '5b000000-0000-0000-0000-00000000005b'$$,
+                'service_role deletes specialist A');
+reset role;
+select lives_ok($$delete from auth.users where id = '0e000000-0000-0000-0000-00000000000e'$$,
+                'the auth account of the new specialist is deleted');
+select is_empty($$select 1 from public.specialists$$, 'both specialists rows are gone');
+select is((select count(*)::int from public.audit_events
+           where operation = 'specialist_deleted' and actor_id is null),
+          2, 'both deletions are audited without an actor');
+
+select pg_temp.sign_in('ad000000-0000-0000-0000-0000000000ad');
+select is((select count(*)::int from public.audit_events where operation like 'specialist_%'), 6,
           'admin reads the audit');
 select pg_temp.sign_out();
 

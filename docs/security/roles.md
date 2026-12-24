@@ -5,11 +5,11 @@ database. The RLS policies in `supabase/migrations` are written from it, and
 AAP-60 checks them with the test matrix in Section 5. Threat IDs such as S1 and
 X3 refer to `docs/security/threat-model.md`.
 
-Status: interim revision of 22 December 2026. It describes the migrations in
+Status: interim revision of 24 December 2026. It describes the migrations in
 `main` at commit `0162e09`, the changes of AAP-48: the `settings` table and
 its history, the endpoint that creates specialists and the audit of specialist
-and setting changes, and of AAP-76: the admin reads their own row in
-`admins`. The
+and setting changes, of AAP-76: the admin reads their own row in
+`admins`, and of AAP-82: the admin cannot delete rows of `specialists`. The
 whole matrix is implemented. AAP-60 has not been run yet.
 
 ## 1. Roles
@@ -72,7 +72,7 @@ Each cell lists the operations a role may perform and the rows they apply to.
 | Table | anon | user | specialist | admin | service_role |
 |---|---|---|---|---|---|
 | `users` | — | SELECT: own row (`id = auth.uid()`), every column except `recovery_hash`<br>INSERT, UPDATE, DELETE: — (only through the functions in Section 4) | — | — | All |
-| `specialists` | — | — | SELECT: own row (`user_id = auth.uid()`)<br>INSERT, UPDATE, DELETE: — | SELECT: all rows<br>UPDATE: all rows, only `role`, `display_name` and `is_active`<br>DELETE: all rows<br>INSERT: — (only through the create-specialist endpoint, Section 4) | All |
+| `specialists` | — | — | SELECT: own row (`user_id = auth.uid()`)<br>INSERT, UPDATE, DELETE: — | SELECT: all rows<br>UPDATE: all rows, only `role`, `display_name` and `is_active`<br>INSERT: — (only through the create-specialist endpoint, Section 4)<br>DELETE: — | All |
 | `admins` | — | — | — | SELECT: own row (`user_id = auth.uid()`), `user_id` column only<br>INSERT, UPDATE, DELETE: — | All |
 | `requests` | — | SELECT: own requests<br>INSERT: own requests (`user_id = auth.uid()`), and the caller is a user<br>UPDATE: own requests, `status` column only, and only to `closed`<br>DELETE: own requests, only through the delete-request and delete-account functions | SELECT: assigned requests<br>UPDATE: assigned requests, `status` column only<br>INSERT, DELETE: — | — | All |
 | `messages` | — | SELECT: in own requests<br>INSERT: in own requests that are not closed, with `author_id = auth.uid()` and `author_role = 'user'`<br>UPDATE, DELETE: — | SELECT: in assigned requests<br>INSERT: in assigned requests that are not closed, with `author_id = auth.uid()` and `author_role = 'specialist'`<br>UPDATE, DELETE: — | — | All |
@@ -99,7 +99,10 @@ Each cell lists the operations a role may perform and the rows they apply to.
   endpoint (Section 4). The project owner can still add one with SQL; the
   audit then records it without an actor. Admin cannot change `user_id`,
   the link to the auth account. Otherwise an admin could point a specialist row
-  at their own account and read that specialist's requests.
+  at their own account and read that specialist's requests. Admin cannot
+  delete a row either (AAP-82), because that would leave the specialist's open
+  requests without a specialist. Admin switches the specialist off with
+  `is_active` instead, and the open requests go to another one (Section 4).
 - **`admins`.** One row per admin, keyed by `user_id`. Only service_role
   writes it. An admin reads only their own row, so that the specialist web can
   show the admin section to admins only (AAP-76); other accounts read nothing
@@ -115,7 +118,7 @@ Each cell lists the operations a role may perform and the rows they apply to.
   messages. Assignment is automatic, so admin does not need request texts.
   This is a deliberate minimisation of access. Residual: an admin can create a
   specialist account, sign in with it and receive new requests of its
-  category (threat S5). Every creation, change and deletion of a specialist is
+  category (threat S5). Every creation and change of a specialist is
   written to `audit_events` with the admin's ID; beyond that, only
   organisational rules cover this.
 - **`messages`.** `author_id = auth.uid()` stops a client from writing in
@@ -131,9 +134,9 @@ Each cell lists the operations a role may perform and the rows they apply to.
   Both have no `actor_id`, so that a request is never linked to its user. A
   trigger on `specialists` records `specialist_created`, `specialist_updated`
   and `specialist_deleted` with the specialist's `id` and, in `actor_id`, the
-  admin who made the change. A change made with SQL or with the secret key
-  outside the create-specialist endpoint has no `actor_id`. The entry names
-  no changed columns or values. A trigger on `settings` records
+  admin who made the change. A change or deletion made with SQL or with the
+  secret key outside the create-specialist endpoint has no `actor_id`. The
+  entry names no changed columns or values. A trigger on `settings` records
   `setting_changed` with the admin in `actor_id` and, in `details`, the key and
   the new version; the text itself goes only to `settings_history`.
 - **`settings`.** Settings that the admin changes and the server reads. Now
@@ -201,11 +204,13 @@ Server-side logic that clients do not call:
   active specialist of the matching role with the fewest open requests. If
   there is none, the request waits without a specialist and goes to the next
   one who is added or activated. When a specialist is deactivated, their open
-  requests go to another one. When a specialist's row is deleted, their open
-  requests wait without a specialist in the same way.
+  requests go to another one. When a specialist's row is deleted, which only
+  service_role or SQL can do, their open requests wait without a specialist in
+  the same way.
 - **Audit.** The two delete functions write `audit_events`, without request or
-  message text. A trigger on `specialists` writes every creation, change and
-  deletion of a specialist with the admin who made it (S5).
+  message text. A trigger on `specialists` writes every creation and change
+  of a specialist with the admin who made it (S5), and every deletion, which
+  no client can do, without an actor.
 - **Prompts.** The AI lawyer service reads both prompts from `settings` with
   service_role, at most once in 5 minutes. If the database does not answer,
   it uses the prompts it read last or its built-in copies. Neither the prompts
@@ -230,7 +235,7 @@ both. A server function returns an error, and Realtime delivers no event. Row 6
 uses the transition to in_progress. Closing is final, so for row 32 use a new
 request for each role, and for row 35 one of the closed ones. For row 19 change
 `display_name`: changing `is_active` hands request A to another specialist.
-Rows 9, 21 and 30 remove data, so run them last, in that order. For row 30, deny
+Rows 9 and 30 remove data, so run them last, in that order. For row 30, deny
 means that user A's account and data remain.
 Row 18 uses `POST /admin/specialists` of the AI lawyer service.
 `supabase/tests/database/admin_data.test.sql` checks the database side of rows
@@ -260,7 +265,7 @@ project.
 | 18 | Create a specialist account through the function | deny | deny | deny | deny | allow |
 | 19 | Change `role`, `display_name` or `is_active` in specialist A's row | deny | deny | deny | deny | allow |
 | 20 | Change `user_id` in specialist A's row | deny | deny | deny | deny | deny |
-| 21 | Delete specialist A's row | deny | deny | deny | deny | allow |
+| 21 | Delete specialist A's row | deny | deny | deny | deny | deny |
 | 22 | Claim a role in own auth metadata (for example admin or specialist) and use a right that only that role has | deny | deny | deny | deny | deny |
 | 23 | Read `audit_events` | deny | deny | deny | deny | allow |
 | 24 | Insert, change or delete rows in `audit_events` | deny | deny | deny | deny | deny |
@@ -304,7 +309,7 @@ Threats from `docs/security/threat-model.md` that this matrix addresses:
 | **S1.** A specialist reads conversations not assigned to them | Specialists read and write only in assigned requests. Realtime follows the same rule. | 5, 6, 10, 11, 14, 32 |
 | **S2.** Someone gives themselves the specialist role or an assignment | Roles come only from server tables, never from metadata. Only service_role writes `admins`. Specialists are created only by the server function, and `user_id` cannot be changed. The server sets the assignment. | 7, 17, 18, 20, 22, 29 |
 | **S3.** A specialist tries to identify a user | Specialists have no access to `users`, so they never see `public_id`. They see only assigned requests and their messages. | 1, 34 |
-| **S5.** The admin creates a specialist account and reads new requests through it | Admin has no access to requests and messages. Specialists are created only through the create-specialist function, and every creation, change and deletion is written to `audit_events` with the admin's ID. | 5, 10, 18, 19 and the `audit_events` check |
+| **S5.** The admin creates a specialist account and reads new requests through it | Admin has no access to requests and messages. Specialists are created only through the create-specialist function, and every creation and change is written to `audit_events` with the admin's ID. | 5, 10, 18, 19 and the `audit_events` check |
 | **X3.** Reading or changing other users' data with the publishable key | Deny by default, own-row conditions, the author check on messages, no client events on Realtime channels, and no access for anon. | 1–15, 30–32, 34, check without a session |
 
 Tasks that implement and check the matrix:
@@ -319,4 +324,5 @@ Tasks that implement and check the matrix:
 | AAP-47 | The delete-request and delete-account functions, and retention |
 | AAP-48 | The `settings` table and its history, the create-specialist function, and audit entries for creating and changing specialists (S5) and for changing settings |
 | AAP-80 | No DELETE events in Realtime (Section 3) |
+| AAP-82 | The admin cannot delete rows of `specialists` (Section 2) |
 | AAP-60 | Checks the matrix with the test matrix (Section 5) |

@@ -1,6 +1,6 @@
 import * as Location from 'expo-location';
 
-import { duringSystemDialog } from './lock';
+import { duringLocationPrompt } from './lock';
 
 // The user's position (AAP-70). Read once when the help points open, only to
 // count the distances on the phone: never sent, stored or logged.
@@ -24,7 +24,7 @@ export async function findPosition(): Promise<Position> {
   try {
     let permission = await Location.getForegroundPermissionsAsync();
     if (!permission.granted && permission.canAskAgain) {
-      permission = await duringSystemDialog(() => Location.requestForegroundPermissionsAsync());
+      permission = await duringLocationPrompt(() => Location.requestForegroundPermissionsAsync());
     }
     if (!permission.granted) {
       return { status: 'denied' };

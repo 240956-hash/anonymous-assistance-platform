@@ -70,15 +70,23 @@ describe('lock', () => {
   });
 });
 
-// Android reports the app under its permission dialog as background (AAP-70).
-describe('a system dialog the app asked for', () => {
-  let answer: () => void;
-  let request: Promise<void>;
+// The order of the events on Android, checked on an emulator (AAP-70):
+// background when the dialog opens, then active, then the answer.
+describe('the location permission dialog', () => {
+  let answer: (granted: boolean) => void;
+  let fail: (error: Error) => void;
+  let request: Promise<boolean>;
 
   beforeEach(() => {
     jest.useFakeTimers();
     lock.unlock();
-    request = lock.duringSystemDialog(() => new Promise((resolve) => (answer = resolve)));
+    request = lock.duringLocationPrompt(
+      () =>
+        new Promise<boolean>((resolve, reject) => {
+          answer = resolve;
+          fail = reject;
+        }),
+    );
     setAppState('background');
   });
 
@@ -86,34 +94,67 @@ describe('a system dialog the app asked for', () => {
     jest.useRealTimers();
   });
 
-  test('does not lock the platform', async () => {
+  test.each([true, false])('the answer (allowed: %s) keeps the platform open', async (granted) => {
     expect(lock.isUnlocked()).toBe(true);
-    answer();
-    await request;
     setAppState('active');
+    answer(granted);
+    expect(await request).toBe(granted);
     expect(lock.isUnlocked()).toBe(true);
   });
 
-  test('leaving the app after the answer locks as usual', async () => {
-    answer();
-    await request;
+  test('leaving the app right after the answer locks as usual', async () => {
     setAppState('active');
+    answer(true);
+    await request;
     setAppState('background');
     expect(lock.isUnlocked()).toBe(false);
   });
 
-  test('coming back to it after too long locks', () => {
-    jest.advanceTimersByTime(31_000);
+  test('an answer while the app is still away locks at once', async () => {
+    answer(true);
+    await request;
+    expect(lock.isUnlocked()).toBe(false);
     setAppState('active');
     expect(lock.isUnlocked()).toBe(false);
   });
-});
 
-test('a request that shows no dialog leaves no exception behind', async () => {
-  lock.unlock();
-  await expect(lock.duringSystemDialog(() => Promise.reject(new Error('no')))).rejects.toThrow();
-  setAppState('background');
-  expect(lock.isUnlocked()).toBe(false);
+  test('an error ends the exception too', async () => {
+    setAppState('active');
+    fail(new Error('no activity'));
+    await expect(request).rejects.toThrow('no activity');
+    expect(lock.isUnlocked()).toBe(true);
+    setAppState('background');
+    expect(lock.isUnlocked()).toBe(false);
+  });
+
+  test('an error while the app is away locks at once', async () => {
+    fail(new Error('no activity'));
+    await expect(request).rejects.toThrow('no activity');
+    expect(lock.isUnlocked()).toBe(false);
+  });
+
+  // Home on the dialog looks the same as the dialog itself.
+  test.each([
+    [30_000, true],
+    [30_001, false],
+  ])('coming back after %d ms: open is %s', (away, open) => {
+    jest.advanceTimersByTime(away);
+    setAppState('active');
+    expect(lock.isUnlocked()).toBe(open);
+  });
+
+  test('leaving again while a request hangs for too long locks', () => {
+    setAppState('active');
+    jest.advanceTimersByTime(30_001);
+    setAppState('background');
+    expect(lock.isUnlocked()).toBe(false);
+  });
+
+  test('quick exit works during the request', () => {
+    lock.lock();
+    setAppState('active');
+    expect(lock.isUnlocked()).toBe(false);
+  });
 });
 
 // The native side of expo-screen-capture, mocked by jest-expo. On Android

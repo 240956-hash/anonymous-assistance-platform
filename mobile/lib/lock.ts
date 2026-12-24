@@ -110,28 +110,36 @@ function setCaptureBlocked(next: boolean) {
   call.catch(() => {});
 }
 
-// Android pauses the app under its permission dialog, and React Native reports
-// that as background, the same as leaving the app. So the platform stays open
-// under a dialog that the app itself asked for (AAP-70), but only this long:
-// Home pressed on the dialog looks the same, and then coming back later must
-// not show the platform.
-const DIALOG_LIMIT_MS = 30_000;
-// Until when the platform may stay open in the background; null when no
-// dialog is shown.
-let dialogUntil: number | null = null;
+// The one exception to locking in the background (AAP-70): while Android asks
+// for the location permission. Its dialog is another activity, so AppState
+// reports background when it opens and active when it closes. React Native
+// passes the answer on only after that active, so at the answer the app is in
+// the foreground again. Timers stand still in the background, so the limit is
+// checked when the state changes.
+// Residual: Home pressed on the dialog causes no event of its own. Coming back
+// within the limit looks like an answer, and the platform is still open.
+const LOCATION_PROMPT_LIMIT_MS = 30_000;
+// When the request that is open now started, otherwise null.
+let locationPromptSince: number | null = null;
 
-// Runs a request that shows a system dialog, without locking the platform.
-export async function duringSystemDialog<T>(request: () => Promise<T>): Promise<T> {
-  dialogUntil = Date.now() + DIALOG_LIMIT_MS;
+// Wraps only the permission request itself.
+export async function duringLocationPrompt<T>(request: () => Promise<T>): Promise<T> {
+  locationPromptSince = Date.now();
   try {
     return await request();
   } finally {
-    // The answer comes before the app is active again; then the listener
-    // below ends the exception.
-    if (foreground) {
-      dialogUntil = null;
+    locationPromptSince = null;
+    // Answered, but the app is still away: from here on it is locked as usual.
+    if (!foreground) {
+      lock();
     }
   }
+}
+
+function locationPromptOpen(): boolean {
+  return (
+    locationPromptSince !== null && Date.now() - locationPromptSince <= LOCATION_PROMPT_LIMIT_MS
+  );
 }
 
 // Leaving the app locks the platform: home, recent apps, another app, the
@@ -140,15 +148,10 @@ export async function duringSystemDialog<T>(request: () => Promise<T>): Promise<
 // unlock. Registered once, on first import.
 AppState.addEventListener('change', (state: AppStateStatus) => {
   foreground = state === 'active';
-  if (dialogUntil === null) {
-    if (!foreground) {
-      lock();
-    }
-  } else if (Date.now() > dialogUntil) {
-    dialogUntil = null;
+  // Coming back to a request that took too long locks too.
+  const promptExpired = locationPromptSince !== null && !locationPromptOpen();
+  if (promptExpired || (!foreground && !locationPromptOpen())) {
     lock();
-  } else if (foreground) {
-    dialogUntil = null;
   }
   updateCapture();
 });

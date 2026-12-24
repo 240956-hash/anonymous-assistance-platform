@@ -110,14 +110,45 @@ function setCaptureBlocked(next: boolean) {
   call.catch(() => {});
 }
 
+// Android pauses the app under its permission dialog, and React Native reports
+// that as background, the same as leaving the app. So the platform stays open
+// under a dialog that the app itself asked for (AAP-70), but only this long:
+// Home pressed on the dialog looks the same, and then coming back later must
+// not show the platform.
+const DIALOG_LIMIT_MS = 30_000;
+// Until when the platform may stay open in the background; null when no
+// dialog is shown.
+let dialogUntil: number | null = null;
+
+// Runs a request that shows a system dialog, without locking the platform.
+export async function duringSystemDialog<T>(request: () => Promise<T>): Promise<T> {
+  dialogUntil = Date.now() + DIALOG_LIMIT_MS;
+  try {
+    return await request();
+  } finally {
+    // The answer comes before the app is active again; then the listener
+    // below ends the exception.
+    if (foreground) {
+      dialogUntil = null;
+    }
+  }
+}
+
 // Leaving the app locks the platform: home, recent apps, another app, the
 // screen turned off. Android reports only active and background; iOS also
 // reports inactive, for example in the app switcher. Coming back does not
 // unlock. Registered once, on first import.
 AppState.addEventListener('change', (state: AppStateStatus) => {
   foreground = state === 'active';
-  if (!foreground) {
+  if (dialogUntil === null) {
+    if (!foreground) {
+      lock();
+    }
+  } else if (Date.now() > dialogUntil) {
+    dialogUntil = null;
     lock();
+  } else if (foreground) {
+    dialogUntil = null;
   }
   updateCapture();
 });

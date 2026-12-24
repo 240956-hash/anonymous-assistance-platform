@@ -70,6 +70,52 @@ describe('lock', () => {
   });
 });
 
+// Android reports the app under its permission dialog as background (AAP-70).
+describe('a system dialog the app asked for', () => {
+  let answer: () => void;
+  let request: Promise<void>;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    lock.unlock();
+    request = lock.duringSystemDialog(() => new Promise((resolve) => (answer = resolve)));
+    setAppState('background');
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  test('does not lock the platform', async () => {
+    expect(lock.isUnlocked()).toBe(true);
+    answer();
+    await request;
+    setAppState('active');
+    expect(lock.isUnlocked()).toBe(true);
+  });
+
+  test('leaving the app after the answer locks as usual', async () => {
+    answer();
+    await request;
+    setAppState('active');
+    setAppState('background');
+    expect(lock.isUnlocked()).toBe(false);
+  });
+
+  test('coming back to it after too long locks', () => {
+    jest.advanceTimersByTime(31_000);
+    setAppState('active');
+    expect(lock.isUnlocked()).toBe(false);
+  });
+});
+
+test('a request that shows no dialog leaves no exception behind', async () => {
+  lock.unlock();
+  await expect(lock.duringSystemDialog(() => Promise.reject(new Error('no')))).rejects.toThrow();
+  setAppState('background');
+  expect(lock.isUnlocked()).toBe(false);
+});
+
 // The native side of expo-screen-capture, mocked by jest-expo. On Android
 // preventScreenCapture sets FLAG_SECURE and allowScreenCapture clears it. The
 // JavaScript side of the library, which counts the keys, is the real one.

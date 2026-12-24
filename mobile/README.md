@@ -46,10 +46,9 @@ screen. Then they are deleted from the phone.
 
 «SOS» on the home screen has three levels. Red opens the dialer with 102 (112,
 111 and 150 are next to it), orange opens an SMS to the trusted contact with a
-ready text, and yellow opens the help points, for now a placeholder with the
-same four numbers. The app only opens the dialer or the messaging app through
-`tel:` and `sms:` links, without call, SMS, contacts or location permissions;
-the user confirms the call or sends the SMS there.
+ready text, and yellow opens the help points. The app only opens the dialer or
+the messaging app through `tel:` and `sms:` links, without call, SMS or
+contacts permissions; the user confirms the call or sends the SMS there.
 
 | Number | What it is | Source |
 |---|---|---|
@@ -71,6 +70,20 @@ The trusted contact (a name, a phone and the text of the SMS) is typed by hand
 and kept only on the phone, encrypted in SecureStore. It is never sent to the
 server or logged. It can be deleted on its screen, and deleting the account
 erases it too.
+
+The help points (AAP-70) are the active rows of `safe_points`, downloaded in
+full and kept in AsyncStorage, so the list opens without internet. The app asks
+for the location when the screen opens and only to sort the list: the distance
+is counted on the phone, and the position is never sent, stored or logged.
+Without the permission the list is shown unsorted. Points without coordinates
+are at the bottom and never on the map. The map opens only on request: MapLibre
+with OpenFreeMap tiles, no key, no tile cache on the phone, and no links to the
+browser or a maps app.
+
+The map is a native module, so it does not open in Expo Go; the list does. To
+run a native build on an emulator (JDK 17 and the Android SDK are needed), run
+`npx expo run:android`. It also rewrites the `android` and `ios` scripts in
+`package.json`: do not commit that change.
 
 When testing SOS, never start a call to these numbers: check only that the
 dialer opens with the number.

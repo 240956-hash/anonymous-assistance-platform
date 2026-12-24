@@ -70,6 +70,93 @@ describe('lock', () => {
   });
 });
 
+// The order of the events on Android, checked on an emulator (AAP-70):
+// background when the dialog opens, then active, then the answer.
+describe('the location permission dialog', () => {
+  let answer: (granted: boolean) => void;
+  let fail: (error: Error) => void;
+  let request: Promise<boolean>;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    lock.unlock();
+    request = lock.duringLocationPrompt(
+      () =>
+        new Promise<boolean>((resolve, reject) => {
+          answer = resolve;
+          fail = reject;
+        }),
+    );
+    setAppState('background');
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  test.each([true, false])('the answer (allowed: %s) keeps the platform open', async (granted) => {
+    expect(lock.isUnlocked()).toBe(true);
+    setAppState('active');
+    answer(granted);
+    expect(await request).toBe(granted);
+    expect(lock.isUnlocked()).toBe(true);
+  });
+
+  test('leaving the app right after the answer locks as usual', async () => {
+    setAppState('active');
+    answer(true);
+    await request;
+    setAppState('background');
+    expect(lock.isUnlocked()).toBe(false);
+  });
+
+  test('an answer while the app is still away locks at once', async () => {
+    answer(true);
+    await request;
+    expect(lock.isUnlocked()).toBe(false);
+    setAppState('active');
+    expect(lock.isUnlocked()).toBe(false);
+  });
+
+  test('an error ends the exception too', async () => {
+    setAppState('active');
+    fail(new Error('no activity'));
+    await expect(request).rejects.toThrow('no activity');
+    expect(lock.isUnlocked()).toBe(true);
+    setAppState('background');
+    expect(lock.isUnlocked()).toBe(false);
+  });
+
+  test('an error while the app is away locks at once', async () => {
+    fail(new Error('no activity'));
+    await expect(request).rejects.toThrow('no activity');
+    expect(lock.isUnlocked()).toBe(false);
+  });
+
+  // Home on the dialog looks the same as the dialog itself.
+  test.each([
+    [30_000, true],
+    [30_001, false],
+  ])('coming back after %d ms: open is %s', (away, open) => {
+    jest.advanceTimersByTime(away);
+    setAppState('active');
+    expect(lock.isUnlocked()).toBe(open);
+  });
+
+  test('leaving again while a request hangs for too long locks', () => {
+    setAppState('active');
+    jest.advanceTimersByTime(30_001);
+    setAppState('background');
+    expect(lock.isUnlocked()).toBe(false);
+  });
+
+  test('quick exit works during the request', () => {
+    lock.lock();
+    setAppState('active');
+    expect(lock.isUnlocked()).toBe(false);
+  });
+});
+
 // The native side of expo-screen-capture, mocked by jest-expo. On Android
 // preventScreenCapture sets FLAG_SECURE and allowScreenCapture clears it. The
 // JavaScript side of the library, which counts the keys, is the real one.

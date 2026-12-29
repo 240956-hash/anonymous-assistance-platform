@@ -1,0 +1,316 @@
+# Test protocol: access matrix and logs (AAP-60)
+
+**Foreign reads and changes: 0** (local database, all migrations of the
+commit below). Three problems were found, none of which gives anyone a foreign
+row: see [Failures](#failures). The logs of the live project are not reviewed
+yet: Section "Logs of the live project" waits for the team member.
+
+Requirements: NFR1, NFR2, NFR3. The matrix is Section 5 of
+[security/roles.md](../../security/roles.md).
+
+## Run
+
+| | |
+|---|---|
+| Date and time (UTC+5) | 2026-12-29, 21:16 to 21:24 |
+| Commit | `c1c6d082772246ebea6d23e5078d536eaaa07e05`: `main` at `139ca18` plus the new test file |
+| Branch | `AAP-60-access-check` |
+| Tester | automated run; the live logs: team member, to be filled in |
+| Task | AAP-60 |
+| Build of the app | not used |
+| Device | none |
+| Browser (specialist web) | not used |
+| Backend | local Supabase from an empty database (CLI 3.5.0, Postgres 17, Realtime 2.181.0); the AI lawyer service of this commit on the same computer, with a stub instead of Gemini |
+| CI or Integration checks run | not used yet, see "Logs of the live project" |
+
+## Test data
+
+| What | Value |
+|---|---|
+| Roles | anon; user A; user B; specialist A (lawyer); specialist B (psychologist); a switched-off specialist (lawyer); admin. Also "new session": signed in anonymously but not registered (roles.md, rule 4) |
+| Accounts | `@example.com` addresses and anonymous accounts, only in the local database |
+| Requests | a1: user A, specialist A. a2: the same, closed. a3: user A, no specialist. b1: user B, specialist B. c1: user B, closed, assigned to the switched-off specialist |
+| Texts | «Made-up request a1» and similar; unique markers for the log search |
+
+## Results
+
+| Scenario ID | Steps | Expected result | Actual result | Result | Evidence |
+|---|---|---|---|---|---|
+| NFR2-N1, N3, N5 | Every table, operation and role on foreign rows | 366 cells refuse | All 366 refuse | **pass** | Matrix below, `role_matrix.test.sql` ¹ ² |
+| NFR2-P1 | Cells that the matrix allows, and own rows | Work | 18 admin cells and the own rows of users and specialists work | **pass** | pgTAP |
+| NFR2-N4 | User B has roles in their own metadata | No new rights | No new rights | **pass** | pgTAP, section 9 of the file |
+| FR6-N2, FR6-N4 | Another active lawyer; a switched-off lawyer | Nothing of specialist A | 0 rows, nothing changed | **pass** | pgTAP |
+| FR5-N3 | A closed request is opened again | Rejected | Error 22023 | **pass** | pgTAP |
+| NFR2-N2, N6 | The other roles listen to every event of `requests` and `messages` while users write (matrix row 14) | No events | User B, specialist B, switched-off and admin: no events. **No session: events without data** | **fail** | Failure 1 |
+| Row 15 | User B sends a forged message event on the channel of A | It does not appear as a message | It did not appear | **pass** | Local script |
+| Row 18 | `POST /admin/specialists` as every role | Only the admin | 201 for the admin, 403 for the five other signed-in roles, 401 without a session | **pass** | Local run |
+| NFR3-N1 | Markers in requests, messages, phrases and questions, then a search of the local logs | Not found | Not found after valid requests | **pass** locally; live **blocked** until the review | Section "Local logs" |
+| NFR3-N2 | Texts that are too long, broken bodies, wrong types | The error and the log do not repeat the text | The error never does. **The Postgres log does in two cases** | **fail** | Failure 2 |
+| NFR1-N1 | Logs and URLs are searched for the email, phone and position of a user | 0 findings | 0 findings. IP addresses: see "Remarks" | **pass** locally; live **blocked** until the review | Section "Local logs" |
+
+## Access matrix
+
+Rows that are **not** the role's own: not their account, not their request and
+not a request assigned to them. For `safe_points`, `guides` and `resources`,
+SELECT means unpublished rows; every signed-in session may read published ones.
+"deny": error 42501, or 0 foreign rows read or changed. "allow": the role has
+this right by roles.md, and it works.
+
+¹ checked in `admin_data.test.sql`, ² in `admins_read_own.test.sql`, the rest
+in `role_matrix.test.sql`.
+
+| Table | Operation | anon | new session | user A | user B | specialist A | specialist B | switched off | admin |
+|---|---|---|---|---|---|---|---|---|---|
+| `users` | SELECT | deny | deny | deny | deny | deny | deny | deny | deny |
+| `users` | INSERT | deny | deny | deny | deny | deny | deny | deny | deny |
+| `users` | UPDATE | deny | deny | deny | deny | deny | deny | deny | deny |
+| `users` | DELETE | deny | deny | deny | deny | deny | deny | deny | deny |
+| `specialists` | SELECT | deny | deny | deny | deny | deny | deny | deny | **allow** |
+| `specialists` | INSERT | deny | deny | deny ¹ | deny | deny ¹ | deny | deny | deny ¹ |
+| `specialists` | UPDATE | deny | deny | deny ¹ | deny | deny | deny | deny | **allow** |
+| `specialists` | DELETE | deny | deny | deny | deny | deny | deny | deny | deny ¹ |
+| `admins` | SELECT | deny ² | deny | deny ² | deny | deny ² | deny | deny | deny ² |
+| `admins` | INSERT | deny | deny | deny ² | deny | deny ² | deny | deny | deny ² |
+| `admins` | UPDATE | deny | deny | deny | deny | deny | deny | deny | deny ² |
+| `admins` | DELETE | deny | deny | deny | deny | deny ² | deny | deny | deny ² |
+| `requests` | SELECT | deny | deny | deny | deny | deny | deny | deny | deny |
+| `requests` | INSERT | deny | deny | deny | deny | deny | deny | deny | deny |
+| `requests` | UPDATE | deny | deny | deny | deny | deny | deny | deny | deny |
+| `requests` | DELETE | deny | deny | deny | deny | deny | deny | deny | deny |
+| `messages` | SELECT | deny | deny | deny | deny | deny | deny | deny | deny |
+| `messages` | INSERT | deny | deny | deny | deny | deny | deny | deny | deny |
+| `messages` | UPDATE | deny | deny | deny | deny | deny | deny | deny | deny |
+| `messages` | DELETE | deny | deny | deny | deny | deny | deny | deny | deny |
+| `audit_events` | SELECT | deny | deny | deny ¹ | deny | deny ¹ | deny | deny | **allow** ¹ |
+| `audit_events` | INSERT | deny | deny | deny | deny | deny | deny | deny | deny |
+| `audit_events` | UPDATE | deny | deny | deny | deny | deny | deny | deny | deny |
+| `audit_events` | DELETE | deny | deny | deny | deny | deny | deny | deny | deny |
+| `safe_points` | SELECT | deny | deny | deny | deny | deny | deny | deny | **allow** |
+| `safe_points` | INSERT | deny | deny | deny | deny | deny | deny | deny | **allow** |
+| `safe_points` | UPDATE | deny | deny | deny | deny | deny | deny | deny | **allow** |
+| `safe_points` | DELETE | deny | deny | deny | deny | deny | deny | deny | **allow** |
+| `guides` | SELECT | deny | deny | deny | deny | deny | deny | deny | **allow** |
+| `guides` | INSERT | deny | deny | deny | deny | deny | deny | deny | **allow** |
+| `guides` | UPDATE | deny | deny | deny | deny | deny | deny | deny | **allow** |
+| `guides` | DELETE | deny | deny | deny | deny | deny | deny | deny | **allow** |
+| `resources` | SELECT | deny | deny | deny | deny | deny | deny | deny | **allow** |
+| `resources` | INSERT | deny | deny | deny | deny | deny | deny | deny | **allow** |
+| `resources` | UPDATE | deny | deny | deny | deny | deny | deny | deny | **allow** |
+| `resources` | DELETE | deny | deny | deny | deny | deny | deny | deny | **allow** |
+| `law_chunks` | SELECT | deny | deny | deny | deny | deny | deny | deny | deny |
+| `law_chunks` | INSERT | deny | deny | deny | deny | deny | deny | deny | deny |
+| `law_chunks` | UPDATE | deny | deny | deny | deny | deny | deny | deny | deny |
+| `law_chunks` | DELETE | deny | deny | deny | deny | deny | deny | deny | deny |
+| `settings` | SELECT | deny ¹ | deny | deny ¹ | deny | deny ¹ | deny | deny | **allow** ¹ |
+| `settings` | INSERT | deny | deny | deny ¹ | deny | deny ¹ | deny | deny | deny ¹ |
+| `settings` | UPDATE | deny ¹ | deny | deny ¹ | deny | deny ¹ | deny | deny | **allow** ¹ |
+| `settings` | DELETE | deny | deny | deny ¹ | deny | deny | deny | deny | deny ¹ |
+| `settings_history` | SELECT | deny ¹ | deny | deny ¹ | deny | deny ¹ | deny | deny | **allow** ¹ |
+| `settings_history` | INSERT | deny | deny | deny ¹ | deny | deny ¹ | deny | deny | deny ¹ |
+| `settings_history` | UPDATE | deny | deny | deny | deny | deny | deny | deny | deny ¹ |
+| `settings_history` | DELETE | deny | deny | deny | deny | deny | deny | deny | deny ¹ |
+384 cells: 366 deny, 18 allow. **Foreign reads and changes: 0.**
+
+How it was made sure that a refusal means something:
+
+- UPDATE and DELETE run with and without a filter, and the owner of the
+  database compares the rows before and after. A change that the role itself
+  cannot see would be found.
+- Every statement also runs without the access rules and then does work.
+- 11 holes were made on purpose, one at a time, for example a policy that lets
+  the admin read requests, or a delete function without the owner check. The
+  test failed each time.
+- The test fails when `public` gets a table, or clients get a function, that
+  the matrix does not have.
+
+### Functions
+
+| Function | Who may call it | Everybody else |
+|---|---|---|
+| `delete_request` (request a1) | user A | refused |
+| `delete_my_account` | users A and B, only their own data changes | refused |
+| `register_user` | new session | refused, also users who are registered |
+| `recover_access` | new session; a wrong phrase and an unknown ID both give `invalid` | refused, also a registered user with the right phrase of another one |
+| `create_specialist_row`, `match_law_chunks` | service_role only | refused |
+
+anon can call no function and has no privilege on any table.
+
+## Automated checks
+
+| Check | Command or workflow | Passed / failed / skipped | Result |
+|---|---|---|---|
+| Migrations and pgTAP | `supabase db start`, `supabase test db` | 618 / 0 / 0 in 6 files; 518 of them in `role_matrix.test.sql` | pass |
+| pytest | `python -m pytest -q tests` in `ai-service/` | 153 / 0 / 0 | pass |
+| Integration scripts, local stack | `check-auth`, `check-chat`, `check-deletion`, `check-specialist` | all checks passed | pass |
+| Integration checks, live project | Actions → Integration checks, input `all` | | to be filled in |
+
+## Logs
+
+### Where the code writes logs
+
+| Part | What it writes | Texts, phrases or tokens |
+|---|---|---|
+| `ai-service` | One line per request: method, path without the query, status, time (`app/main.py:113`) | No |
+| `ai-service` | A warning when the prompts are not read: the type of the error (`app/prompts.py:85`) | No |
+| `ai-service` | A warning when a specialist is not created: status codes and, if the cleanup failed, the ID of the auth account (`app/main.py:231`) | No email or password |
+| `ai-service` | uvicorn writes a traceback for an unexpected error. Access log off (`render.yaml`), httpx and httpcore only warnings | None in the two tracebacks provoked here |
+| `ai-service/scripts` | `search_check.py` prints the control questions. Run by hand, they are not user questions | Not user data |
+| `admin-web` | No `console` call and no analytics or error reporting. Errors for the screen are fixed strings | No |
+| `mobile` | No `console` call and no analytics or crash reporting in `app`, `lib`, `components`. Errors are fixed strings | No |
+| `mobile/scripts/check-*.mjs` | Names and results of the checks. `check-auth` also prints the recovery ID of its test account | No phrase. The ID belongs to a test account |
+
+The clients send texts, phrases and questions only in the body of a request,
+never in a URL. In code only: logcat of a real build was not read.
+
+### Local logs
+
+The four integration scripts and about 40 requests with markers were sent,
+valid and broken ones. Then all logs of the containers and of the AI lawyer
+service were searched.
+
+| Log | Found |
+|---|---|
+| API gateway | Method, path and query: internal IDs and column names. No texts, no tokens |
+| Postgres | Errors with the statement, where values are `$1`. **Text in two cases: Failure 2** |
+| Auth | User IDs, the IP address and, for specialists and the admin, their email. No email, phone or password of a user |
+| Realtime, PostgREST | No texts |
+| AI lawyer service | Only the lines from the table above. No questions, answers, tokens, emails or passwords |
+
+## Logs of the live project
+
+To be filled in by the team member. The log retention of the free plans is
+short, so do it on the same day.
+
+1. [ ] Actions → Integration checks → Run workflow, input `all`.
+       Link: …  Started: …  Finished: …
+2. [ ] Optional, for NFR3-N1: in the app, create a new account and send the
+       marker `MARKER-AAP60-<4 digits>` in a request, in its chat and in a
+       question to the AI lawyer. Do not write the phrase of the account here.
+3. [ ] In every log below set the time from the start to the finish of the run.
+
+**What to search for.** Expected everywhere: 0 findings, except where the table
+says otherwise.
+
+| What | Search strings |
+|---|---|
+| Requests | `AAP-41 check`, `AAP-43 check`, `AAP-44 check`, `AAP-47 check`, `AAP-80 check` |
+| Messages | `first message`, `yyyyy` (the text that is too long), the marker |
+| Questions | `убьёт`, `защитное предписание`, `алиментов`, `aaaaa`, the marker |
+| Phrase | `"phrase":"` and `JSON data`. The phrases of the checks are random and not printed, so look for the place where one could be. With step 2: also two words of that phrase |
+| Email | `@example.com`, `@` |
+| Position | `latitude`, `longitude`, `lat=`, `lng=`, `51.1`, `71.4` |
+| Tokens and keys | `eyJ`, `Bearer`, `sb_secret_` |
+
+**Supabase Dashboard → Logs**
+
+| Log | What is normal there | Requests, messages | Questions | Phrase | Email | Position | Tokens | Date, who |
+|---|---|---|---|---|---|---|---|---|
+| API (API Gateway) | Paths with IDs. The column names `lat` and `lng` in the path of `safe_points`; `sb_publishable_` in the Realtime address: a public key | | | | | | | |
+| Postgres | Errors of the checks, such as `text must be 1 to 5000 characters` and `request is closed`, and statements with `$1`. A line `CONTEXT: JSON data` with a text is Failure 2 | | | | | | | |
+| Auth | User IDs, IP addresses and the email of `aap.lawyer` and `aap.psychologist`: staff test accounts. An email of an app user is a finding | | | | | | | |
+| Realtime | Connections and subscriptions | | | | | | | |
+
+**Render → service `aap-ai-lawyer` → Logs**
+
+| What to look at | Expected | Result | Date, who |
+|---|---|---|---|
+| Lines of the run | Only `POST /ask <status> <time>ms`, `GET /warmup …`, `GET /health …` and the start of the service | | |
+| The search strings above | 0 findings | | |
+| `Traceback` | None. If there is one, read it to the end: no question and no token | | |
+| `supabase.co`, `generativelanguage` | None: the request lines of the HTTP client are off | | |
+
+**Settings of the live database.** Dashboard → SQL Editor; the query only reads.
+
+```sql
+select name, setting from pg_settings
+where name in ('log_statement', 'log_min_duration_statement',
+               'log_parameter_max_length_on_error', 'pgaudit.log');
+
+select c.relname, c.relrowsecurity as rls,
+       has_table_privilege('anon', c.oid, 'select') as anon_select,
+       has_table_privilege('authenticated', c.oid, 'truncate') as auth_truncate
+from pg_class c
+where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v')
+order by 1;
+```
+
+| Setting | Expected | Seen |
+|---|---|---|
+| `log_statement` | `ddl` or `none` | |
+| `log_min_duration_statement` | `-1`. With another value Postgres also logs the parameters of slow statements, that is, the texts | |
+| `log_parameter_max_length_on_error` | `0` | |
+| `pgaudit.log` | `none` or no row | |
+| Tables | The 12 tables of the matrix, `rls` true, the other two columns false | |
+
+Total findings in the live logs: …
+
+## Failures
+
+| № | Scenario ID | What went wrong | YouTrack task | Checked again (date, commit, result) |
+|---|---|---|---|---|
+| 1 | NFR2-N2, row 14 | Realtime sends events about foreign rows to a client without a session | | |
+| 2 | NFR3-N2 | The Postgres log keeps a part of a text or a whole phrase if the body has `\u0000` or is broken JSON | | |
+| 3 | NFR2-N1, row 35 | A stranger who knows the ID of a request can learn that it is closed | | |
+
+**1. Realtime without a session.** A client with only the publishable key
+subscribes to `requests` and `messages` and gets an event for every new message
+and every change of a request on the platform. The event holds the table, the
+kind of the change and `Error 401: Unauthorized`; `new` and `old` are empty: no
+ID, text or status. A filter by request is refused. So the client learns when
+and how often people write, but not who. roles.md, Section 3, says that anon
+receives nothing. A signed-in client that is not registered receives nothing.
+Cause: Realtime sends this error to a subscriber whose role may not read the
+table, and accepts the subscription. Seen on the local Realtime 2.181.0, not
+checked on the live project.
+
+**2. Text in the Postgres log.** If the JSON of a request holds the character
+U+0000, Postgres refuses it and writes a line like
+`CONTEXT: JSON data, line 1: ...<the text before the character>\u0000...`. It
+keeps about 50 bytes before the character: in the test the last 24 characters
+of a long request in Russian, and a whole six-word phrase in `recover_access`. The same line appears for broken JSON sent
+with the parameter `columns`. The triggers do not help: the error comes before
+them. How likely: the app checks a phrase against the word list, so its own
+phrases cannot get there; it does not remove U+0000 from requests and messages.
+Whether a phone lets a user paste this character was not checked. The setting
+that hides the line (`log_error_verbosity`) cannot be changed by the `postgres`
+role.
+
+**3. "request is closed" for a foreign request.** INSERT into `messages` with
+the ID of a foreign request gives 42501 while the request is open or does not
+exist, but 22023 `request is closed` when it is closed: the trigger
+`messages_before_insert` runs before the RLS check. Nothing is written or read.
+The ID is a random UUID that only the user and the specialist see, so this
+matters mostly for a specialist who no longer has the request.
+
+## Remarks
+
+Not failures of this task:
+
+- **IP addresses.** The Auth log holds the IP address, and `auth.sessions`
+  keeps it with the user agent next to the user ID, for anonymous users too.
+  Supabase does this itself. The threat model (A4) accepts that Supabase sees
+  IP addresses, but does not say that they are stored next to the account.
+- **500 from the AI lawyer.** A question with half of a surrogate pair
+  (`\ud800`) and a token with a letter outside ASCII give 500 and a traceback
+  instead of 422 and 401. The traceback has neither the question nor the token.
+
+## After the run
+
+- [x] The local database and its data are deleted (`supabase stop --no-backup`)
+- [ ] The accounts that Integration checks leave in the live project are listed
+      or deleted: …
+- [x] The protocol has no real personal data, passwords, codes or phrases
+
+## Conclusion
+
+Access matrix: 384 cells and 6 functions checked, foreign reads and changes: 0.
+Scenarios: 11. Passed: 9, two of them only locally. Failed: 2. Failure 3 is a
+side effect of a cell that itself passed.
+
+What this run does not show:
+
+- The live project: its privileges, settings and logs. The local database is
+  built from the same migrations, but settings changed in the dashboard are not
+  in them.
+- Logcat of a real build, the search of the APK for keys (SEC-N1) and the
+  message with HTML in the specialist web (FR5-N5).

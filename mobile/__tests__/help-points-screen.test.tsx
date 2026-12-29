@@ -1,7 +1,16 @@
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import type { ReactNode } from 'react';
 import { act } from 'react';
-import { Linking } from 'react-native';
+import {
+  ActivityIndicator,
+  FlatList,
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { createRoot, type Root, type TestInstance } from 'test-renderer';
 
 import type { HelpPoint } from '../lib/help-points';
@@ -59,6 +68,14 @@ jest.mock('@maplibre/maplibre-react-native', () => ({
     return children;
   },
 }));
+
+// Loads everything the screen needs once, before the tests. React Native loads
+// a component only when it is first used, and CI has no Babel cache, so all of
+// it was compiled inside the first test and used up its 5 s (ScrollView alone
+// takes most of that time). show() then only runs the app's own modules again.
+void [ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View];
+jest.requireActual('../app/(platform)/help-points');
+jest.requireActual('../components/help-points-map');
 
 const NEAR: HelpPoint = {
   id: 'near',

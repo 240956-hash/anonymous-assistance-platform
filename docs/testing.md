@@ -77,7 +77,7 @@ P and N are the numbers of positive and negative scenarios.
 | FR8 SOS с уровнями срочности | Must | 6 | 5 | Jest, pytest, by hand, phone 📱 | — |
 | FR9 Ближайшие безопасные пункты | Must | 4 | 5 | Jest, pgTAP, by hand, phone 📱 | — |
 | FR10 Инструкции по ситуациям | Must | 4 | 3 | Jest | — |
-| FR11 Материалы | Should | 2 | 3 | by hand | 4 после AAP-75 |
+| FR11 Материалы | Should | 2 | 3 | Jest, by hand | — |
 | FR12 Удаление данных | Should | 3 | 4 | Jest, Integration, by hand | — |
 | FR13 Админка | Should | 5 | 5 | Vitest, pytest, pgTAP, by hand | — |
 | NFR1 Минимум данных | — | 2 | 2 | pytest, Integration, by hand, phone 📱 | — |
@@ -143,8 +143,7 @@ phone with a second device. Delete the test request after the run.
 
 In the IDs, **P** is a positive scenario and **N** is a negative one. File
 names without a path are in the folder of that test type (Section 1).
-📱 marks a scenario that needs a real phone. **«После AAP-75»** marks
-scenarios that can be run only when that task is in `main`.
+📱 marks a scenario that needs a real phone.
 Threat IDs such as S3 refer to [security/threat-model.md](security/threat-model.md).
 
 ### FR1. Маскировка под калькулятор (Must)
@@ -312,15 +311,15 @@ These scenarios check the app, not the advice: a crisis centre specialist has no
 
 > **Материалы:** подборка подкастов, книг и статей о домашнем насилии с кратким описанием и ссылкой на источник.
 
-The content is collected in AAP-58, and the screen is made in AAP-75. The admin form is checked in FR13.
+The content is collected in AAP-58 ([content/resources.md](content/resources.md)), and the screen is made in AAP-75. The admin form is checked in FR13.
 
 | ID | Scenario | Expected result | How it is checked |
 |---|---|---|---|
-| FR11-P1 | **После AAP-75.** The user opens the materials | Podcasts, books and articles, each with a short description and its source | Emulator; add the tests of AAP-75 here |
-| FR11-P2 | **После AAP-75.** The admin publishes a material | It appears in the app | Emulator + Web |
+| FR11-P1 | The user opens the materials and filters them by type | Podcasts, books and articles, each with its language, a short description and the site of its link; the filter leaves one type | Jest `resources.test.ts`, `resources-screen.test.tsx`; Emulator |
+| FR11-P2 | The admin publishes a material | It appears when the materials are opened again with internet | Emulator + Web |
 | FR11-N1 | A user or a specialist reads unpublished materials or changes them | 0 rows or an error | AAP-60 (rows 26 and 33) |
-| FR11-N2 | **После AAP-75.** The user taps a link | It does not open without a warning that the page stays in the browser history | Emulator |
-| FR11-N3 | **После AAP-75.** The materials cannot be loaded | A clear message, and the rest of the app works | Emulator |
+| FR11-N2 | The user taps a link | It does not open without a warning that the page stays in the browser history and that the platform locks. «Отмена» opens nothing. After «Открыть в браузере» the browser opens, and coming back needs the code. | Jest `resources-screen.test.tsx`; Emulator |
+| FR11-N3 | The materials cannot be loaded | The list kept on the phone is shown without an error; if there is none yet, a clear message and a retry. The rest of the app works. | Jest `resources.test.ts`, `resources-screen.test.tsx`, `home-screen.test.tsx`; Emulator |
 
 ### FR12. Удаление данных (Should)
 
@@ -491,7 +490,7 @@ the ТЗ, and do not count in Section 3. The threat is in brackets.
 
 ## 6. What is not covered
 
-- **Not built yet**: materials (AAP-58, AAP-75), the Kazakh interface (NFR8),
+- **Not built yet**: the Kazakh interface (NFR8),
   the upload of laws in the web admin (FR13).
 - **Access matrix**: pgTAP covers only the part named in
   [security/roles.md](security/roles.md), Section 5. The policies of

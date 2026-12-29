@@ -73,6 +73,16 @@ test.each<AccountStatus>(['checking', 'failed', 'ready'])(
   },
 );
 
+// The materials are kept on the phone, so they too open without internet.
+test.each<AccountStatus>(['checking', 'failed', 'ready'])(
+  'the materials open while the account is %s',
+  async (status) => {
+    await show(status);
+    await press('Материалы');
+    expect(mockRoutes).toEqual(['/resources']);
+  },
+);
+
 test.each<AccountStatus>(['checking', 'failed'])(
   'the sections that need the account are hidden while it is %s',
   async (status) => {

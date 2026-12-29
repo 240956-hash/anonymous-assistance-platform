@@ -68,7 +68,7 @@ jest.mock('react-native-safe-area-context', () => ({
 const GUIDES = ['guide/[situation]', 'guides'];
 const FIRST_RUN = ['emergency', ...GUIDES, 'recover', 'welcome'].sort();
 const WAITING = [...GUIDES, 'waiting'].sort();
-const OFFLINE = [...GUIDES, 'help-points', 'home', 'sos', 'trusted-contact'].sort();
+const OFFLINE = [...GUIDES, 'help-points', 'home', 'resources', 'sos', 'trusted-contact'].sort();
 const READY = [
   'change-code',
   'delete-account',
@@ -134,7 +134,7 @@ test.each<AccountStatus>(['checking', 'failed'])(
 );
 
 test.each<AccountStatus>(['checking', 'failed'])(
-  'with an account on the phone home, SOS and the guides open while it is %s',
+  'with an account on the phone home, SOS, the materials and the guides open while it is %s',
   async (status) => {
     expect(await show(status, true)).toEqual(OFFLINE);
     expect(closedLeadTo()).toEqual(['/home']);

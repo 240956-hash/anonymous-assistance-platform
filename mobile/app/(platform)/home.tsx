@@ -10,10 +10,7 @@ import { PALETTES } from '../../lib/theme';
 const colors = PALETTES.light;
 
 // Placeholders: each section gets its own screen in a later task.
-const SECTIONS = [
-  'Пункты помощи',
-  'Материалы',
-];
+const SECTIONS = ['Пункты помощи'];
 
 export default function HomeScreen() {
   const status = useAccountStatus();
@@ -25,6 +22,8 @@ export default function HomeScreen() {
       <SosButton onPress={() => router.push('/sos')} />
       {/* Built into the app, so also open without internet (AAP-71). */}
       <Button title="Инструкции" secondary onPress={() => router.push('/guides')} />
+      {/* Kept on the phone after the first download (AAP-75). */}
+      <Button title="Материалы" secondary onPress={() => router.push('/resources')} />
       {status === 'ready' ? (
         <Sections />
       ) : (

@@ -110,13 +110,47 @@ function setCaptureBlocked(next: boolean) {
   call.catch(() => {});
 }
 
+// The one exception to locking in the background (AAP-70): while Android asks
+// for the location permission. Its dialog is another activity, so AppState
+// reports background when it opens and active when it closes. React Native
+// passes the answer on only after that active, so at the answer the app is in
+// the foreground again. Timers stand still in the background, so the limit is
+// checked when the state changes.
+// Residual: Home pressed on the dialog causes no event of its own. Coming back
+// within the limit looks like an answer, and the platform is still open.
+const LOCATION_PROMPT_LIMIT_MS = 30_000;
+// When the request that is open now started, otherwise null.
+let locationPromptSince: number | null = null;
+
+// Wraps only the permission request itself.
+export async function duringLocationPrompt<T>(request: () => Promise<T>): Promise<T> {
+  locationPromptSince = Date.now();
+  try {
+    return await request();
+  } finally {
+    locationPromptSince = null;
+    // Answered, but the app is still away: from here on it is locked as usual.
+    if (!foreground) {
+      lock();
+    }
+  }
+}
+
+function locationPromptOpen(): boolean {
+  return (
+    locationPromptSince !== null && Date.now() - locationPromptSince <= LOCATION_PROMPT_LIMIT_MS
+  );
+}
+
 // Leaving the app locks the platform: home, recent apps, another app, the
 // screen turned off. Android reports only active and background; iOS also
 // reports inactive, for example in the app switcher. Coming back does not
 // unlock. Registered once, on first import.
 AppState.addEventListener('change', (state: AppStateStatus) => {
   foreground = state === 'active';
-  if (!foreground) {
+  // Coming back to a request that took too long locks too.
+  const promptExpired = locationPromptSince !== null && !locationPromptOpen();
+  if (promptExpired || (!foreground && !locationPromptOpen())) {
     lock();
   }
   updateCapture();

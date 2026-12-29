@@ -46,7 +46,8 @@
           "configureAndroidBackup": false
         }
       ],
-      "./plugins/with-no-backup"
+      "./plugins/with-no-backup",
+      "@maplibre/maplibre-react-native"
     ],
     "experiments": {
       "typedRoutes": true

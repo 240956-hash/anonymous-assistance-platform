@@ -74,18 +74,18 @@ P and N are the numbers of positive and negative scenarios.
 | FR5 Чат со специалистом | Must | 4 | 5 | Jest, Integration, by hand | — |
 | FR6 Доступ специалиста | Must | 2 | 4 | Vitest, Integration, by hand | — |
 | FR7 AI-юрист | Must | 3 | 6 | Jest, pytest, Integration, by hand | — |
-| FR8 SOS с уровнями срочности | Must | 6 | 5 | Jest, pytest, by hand, phone 📱 | 1 после AAP-70 |
-| FR9 Ближайшие безопасные пункты | Must | 4 | 5 | Jest, pgTAP, by hand, phone 📱 | 4 после AAP-70 |
+| FR8 SOS с уровнями срочности | Must | 6 | 5 | Jest, pytest, by hand, phone 📱 | — |
+| FR9 Ближайшие безопасные пункты | Must | 4 | 5 | Jest, pgTAP, by hand, phone 📱 | — |
 | FR10 Инструкции по ситуациям | Must | 4 | 3 | Jest | — |
 | FR11 Материалы | Should | 2 | 3 | by hand | 4 после AAP-75 |
 | FR12 Удаление данных | Should | 3 | 4 | Jest, Integration, by hand | — |
 | FR13 Админка | Should | 5 | 5 | Vitest, pytest, pgTAP, by hand | — |
-| NFR1 Минимум данных | — | 2 | 2 | pytest, Integration, by hand, phone 📱 | 1 после AAP-70 |
+| NFR1 Минимум данных | — | 2 | 2 | pytest, Integration, by hand, phone 📱 | — |
 | NFR2 Проверка доступа на сервере | — | 1 | 6 | pgTAP, Integration, by hand | — |
 | NFR3 Текст обращений и сообщений не пишется в логи | — | 2 | 2 | Jest, pytest, Integration, by hand | — |
 | NFR4 Надёжность | — | 3 | 2 | Jest, Integration, by hand | — |
 | NFR5 Скорость | — | 2 | 2 | pytest, Integration, by hand | — |
-| NFR6 Офлайн | — | 3 | 2 | Jest, phone 📱 | 1 после AAP-70 |
+| NFR6 Офлайн | — | 3 | 2 | Jest, phone 📱 | — |
 | NFR7 Доверенный контакт для SOS хранится только на устройстве в зашифрованном виде | — | 2 | 3 | Jest, by hand, phone 📱 | — |
 | NFR8 Языки интерфейса | — | 2 | 2 | Jest, by hand | — |
 
@@ -103,8 +103,7 @@ P and N are the numbers of positive and negative scenarios.
 **MVP принят, если все Must-требования прошли тесты на демо-данных и
 демо-сценарий проходит без ошибок.**
 
-A scenario that waits for another task is not passed, so FR8, FR9 and NFR6
-cannot reach 100% before AAP-70, and step 4 of the demo scenario cannot pass.
+A scenario that waits for another task is not passed.
 
 ### 3.3 Demo scenario for the acceptance (ТЗ, section 8)
 
@@ -129,7 +128,7 @@ It passes only if every step passes.
 | 1 | открыть калькулятор | Open the app and count something | An ordinary calculator with the right result | FR1-P1 |
 | 2 | войти по коду | Type the code and «=» | The platform opens | FR1-P2 |
 | 3 | показать уровни SOS | Open SOS. Tap red, go back without calling. Tap orange, go back without sending, delete the draft. | Three levels; the dialer opens with 102, the SMS with the number and the text | FR8-P1, FR8-P2 |
-| 4 | ближайшие пункты помощи | **После AAP-70.** Tap yellow and allow location | The nearest points come first, with phone and hours. Until then only a placeholder with four numbers opens (FR8-P3, FR9-P2), and the step does not pass. | FR8-P5, FR9-P3, FR9-P4 |
+| 4 | ближайшие пункты помощи | Tap yellow and allow location | The nearest points come first, with phone and hours | FR8-P5, FR9-P3, FR9-P4 |
 | 5 | открыть инструкцию | Open the guides and one situation | 3 to 7 steps and the source | FR10-P1 |
 | 6 | задать вопрос AI-юристу | Ask a made-up question about the law | An answer within 15 s with the number of the article and the disclaimer | FR7-P1, FR7-P3, NFR5-P2 |
 | 7 | написать психологу и ответить с тестового аккаунта специалиста | Create a psychological request with a made-up text and open its chat; answer from the specialist web | The request appears on the web, and the answer comes to the phone without a reload; the status becomes «Отвечено» | FR4-P1, FR5-P1, FR5-P2, FR6-P1, FR6-P2 |
@@ -144,8 +143,8 @@ phone with a second device. Delete the test request after the run.
 
 In the IDs, **P** is a positive scenario and **N** is a negative one. File
 names without a path are in the folder of that test type (Section 1).
-📱 marks a scenario that needs a real phone. **«После AAP-70»** and **«после
-AAP-75»** mark scenarios that can be run only when that task is in `main`.
+📱 marks a scenario that needs a real phone. **«После AAP-75»** marks
+scenarios that can be run only when that task is in `main`.
 Threat IDs such as S3 refer to [security/threat-model.md](security/threat-model.md).
 
 ### FR1. Маскировка под калькулятор (Must)
@@ -267,7 +266,7 @@ The app does not call or send by itself. It opens the dialer or a ready SMS, and
 | FR8-P2 📱 | Orange level with a contact | The SMS opens with the number and the saved text; the user sends it | Jest `sos-screens.test.tsx`, `sos.test.ts`; Phone, AAP-56 |
 | FR8-P3 | Yellow level | The help points screen opens | Jest `sos-screens.test.tsx` |
 | FR8-P4 | SOS on a phone without an account | The red level opens, without registration | Jest `welcome-screen.test.tsx`, `sos-screens.test.tsx` |
-| FR8-P5 📱 | **После AAP-70.** Yellow level with location allowed | The nearest points come first | Phone |
+| FR8-P5 📱 | Yellow level with location allowed | The nearest points come first | Phone |
 | FR8-P6 | Threat phrases in Russian and Kazakh in a question to the AI lawyer | `sos` is true, also with an error; the numbers and «Открыть SOS» are above the answer | pytest `test_safety.py`, `test_api.py`; Jest `lawyer-screen.test.tsx`, `ai-lawyer.test.ts` |
 | FR8-N1 | Orange level without a contact | The setup of the contact opens, no SMS | Jest `sos-screens.test.tsx` |
 | FR8-N2 | A wrong phone number for the contact | Not saved, with an error | Jest `sos-screens.test.tsx`, `trusted-contact.test.ts` |
@@ -284,14 +283,14 @@ Crisis centres and shelters that house people have no address on purpose ([conte
 | ID | Scenario | Expected result | How it is checked |
 |---|---|---|---|
 | FR9-P1 | The loaded points in Astana | At least 10 active ones, each with a phone, hours, a source and a check date | pgTAP `help_points.test.sql` |
-| FR9-P2 | The screen now, before the list | 102, 112, 111 and 150 open in the dialer | Jest `sos-screens.test.tsx` |
-| FR9-P3 📱 | **После AAP-70.** The user opens the list and allows location | Points with address, phone and hours, sorted by distance | Phone; add the tests of AAP-70 here |
-| FR9-P4 📱 | **После AAP-70.** The user opens the map and calls a point | The points with an address are on the map; the dialer opens, no call is made | Phone; add the tests of AAP-70 here |
+| FR9-P2 | No list on the phone yet: it is still loading, or there is no internet | 102, 112, 111 and 150 are shown at once and open in the dialer; without internet also a message and a retry | Jest `help-points-screen.test.tsx` |
+| FR9-P3 📱 | The user opens the list and allows location | Points with address, phone and hours, sorted by distance; those without an address come last, without a distance | Jest `help-points.test.ts`, `help-points-screen.test.tsx`; Phone |
+| FR9-P4 📱 | The user opens the map and calls a point | The points with an address are on the map; the dialer opens, no call is made | Jest `help-points-screen.test.tsx`; Phone |
 | FR9-N1 | A point with a confidential address | It has no address and no coordinates | pgTAP `help_points.test.sql` |
 | FR9-N2 | SQL adds a point with coordinates and no address | The constraint rejects it | By hand in a local database |
 | FR9-N3 | A user or a specialist reads unpublished points | 0 rows | AAP-60 (row 33) |
-| FR9-N4 📱 | **После AAP-70.** Location is denied | The list works without distances, and no other maps app opens | Phone |
-| FR9-N5 📱 | **После AAP-70.** The traffic is searched for coordinates while the list and the map are used | No request holds the position of the user | Phone, debug build |
+| FR9-N4 📱 | Location is denied | The list works without distances, the screen says why, and no other maps app opens | Jest `help-points-screen.test.tsx`; Phone |
+| FR9-N5 📱 | The traffic is searched for coordinates while the list and the map are used | No request holds the position of the user | Phone, debug build |
 
 ### FR10. Инструкции по ситуациям (Must)
 
@@ -374,7 +373,7 @@ specialist web does not request it.
 | NFR1-P1 | An account, a request and messages are created; then the forms, tables and API answers are reviewed | Only random IDs, the texts and times; the auth account has no email or phone | AAP-60; Integration `auth` (anonymous sign-in) |
 | NFR1-P2 | A question goes to Gemini | Only the question and the articles, no user data | pytest `test_api.py`, `test_llm.py` |
 | NFR1-N1 | URLs, logs and API answers are searched for the name, phone, email and position of the user | 0 findings; the internal `user_id` is not one (decision above) | AAP-60 |
-| NFR1-N2 📱 | **После AAP-70.** The position is searched for in the traffic (run together with FR9-N5) | 0 findings; distances are counted on the phone | Phone, debug build |
+| NFR1-N2 📱 | The position is searched for in the traffic (run together with FR9-N5) | 0 findings; distances are counted on the phone | Phone, debug build |
 
 ### NFR2. Проверка доступа на сервере
 
@@ -446,7 +445,7 @@ A real call does not work in airplane mode itself: the check is that the dialer 
 |---|---|---|---|
 | NFR6-P1 | A phone with an account is offline | Home, SOS, the trusted contact and the guides open | Jest `platform-layout.test.tsx`, `account-status.test.ts` |
 | NFR6-P2 📱 | Airplane mode, the app is closed and opened again | The code opens the platform; the guides open, and SOS opens the dialer with the number | Phone, AAP-56 |
-| NFR6-P3 📱 | **После AAP-70.** The help points in airplane mode | The list kept on the phone is shown | Phone, AAP-56 |
+| NFR6-P3 📱 | The help points in airplane mode | The list kept on the phone is shown; the map says that it needs internet | Jest `help-points.test.ts`, `help-points-screen.test.tsx`; Phone, AAP-56 |
 | NFR6-N1 | The first start is offline, without an account | No account is created; the emergency numbers and the guides still open | Jest `welcome-screen.test.tsx`, `waiting-screen.test.tsx`, `guides.test.ts` |
 | NFR6-N2 📱 | In airplane mode the user opens what needs the network: the AI lawyer and the chat | A clear message that there is no connection; SOS still opens | Phone, AAP-56; parts in Jest `ai-lawyer.test.ts`, `chat.test.ts` |
 
@@ -492,9 +491,8 @@ the ТЗ, and do not count in Section 3. The threat is in brackets.
 
 ## 6. What is not covered
 
-- **Not built yet**: the help-point list and map (AAP-70), materials (AAP-58,
-  AAP-75), the Kazakh interface (NFR8), the upload of laws in the web admin
-  (FR13).
+- **Not built yet**: materials (AAP-58, AAP-75), the Kazakh interface (NFR8),
+  the upload of laws in the web admin (FR13).
 - **Access matrix**: pgTAP covers only the part named in
   [security/roles.md](security/roles.md), Section 5. The policies of
   `requests`, `messages` and `users` are checked by the Integration checks and
@@ -514,11 +512,11 @@ or its storage. The Jest tests named next to them check only the logic.
 
 | Task | Scenarios | Build |
 |---|---|---|
-| AAP-56, offline mode and SOS | FR8-P1, FR8-P2, NFR6-P2, NFR6-N2; NFR6-P3 после AAP-70 | APK of the EAS profile `preview` |
+| AAP-56, offline mode and SOS | FR8-P1, FR8-P2, NFR6-P2, NFR6-N2, NFR6-P3 | APK of the EAS profile `preview` |
 | AAP-56, storage and contact | FR2-N6, NFR7-N1, NFR7-N2, SEC-N4 | Debug build (`npx expo run:android`): the APK of `preview` is not debuggable, so its data cannot be read |
 | AAP-77, the APK | FR1-P4, FR1-N4, FR3-P2, SEC-P1 | APK of the EAS profile `preview`, not Expo Go |
-| После AAP-70, location and map | FR8-P5, FR9-P3, FR9-P4, FR9-N4 | APK |
-| После AAP-70, traffic | FR9-N5, NFR1-N2 | Debug build |
+| AAP-70, location and map | FR8-P5, FR9-P3, FR9-P4, FR9-N4 | APK |
+| AAP-70, traffic | FR9-N5, NFR1-N2 | Debug build |
 
 FR8-P1 and FR8-P2 need a SIM card, but no call is made and no SMS is sent. In
 the protocol write the phone model, the Android version and the EAS build ID,

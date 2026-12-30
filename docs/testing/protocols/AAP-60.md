@@ -2,8 +2,10 @@
 
 **Foreign reads and changes: 0** (local database, all migrations of the
 commit below). Three problems were found, none of which gives anyone a foreign
-row: see [Failures](#failures). The logs of the live project are not reviewed
-yet: Section "Logs of the live project" waits for the team member.
+row: see [Failures](#failures).
+
+**Leaks in the logs of the live project: 0** (Supabase and Render, reviewed by a
+team member on 2026-12-30 after Integration checks). The log criterion is met.
 
 Requirements: NFR1, NFR2, NFR3. The matrix is Section 5 of
 [security/roles.md](../../security/roles.md).
@@ -12,16 +14,16 @@ Requirements: NFR1, NFR2, NFR3. The matrix is Section 5 of
 
 | | |
 |---|---|
-| Date and time (UTC+5) | 2026-12-29, 21:16 to 21:24 |
+| Date and time (UTC+5) | 2026-12-29, 21:16 to 21:24; live logs: 2026-12-30, run from 18:42 to 18:49 |
 | Commit | `c1c6d082772246ebea6d23e5078d536eaaa07e05`: `main` at `139ca18` plus the new test file |
 | Branch | `AAP-60-access-check` |
-| Tester | automated run; the live logs: team member, to be filled in |
+| Tester | automated run; the live logs: team member, by hand |
 | Task | AAP-60 |
 | Build of the app | not used |
 | Device | none |
 | Browser (specialist web) | not used |
-| Backend | local Supabase from an empty database (CLI 3.5.0, Postgres 17, Realtime 2.181.0); the AI lawyer service of this commit on the same computer, with a stub instead of Gemini |
-| CI or Integration checks run | not used yet, see "Logs of the live project" |
+| Backend | local Supabase from an empty database (CLI 3.5.0, Postgres 17, Realtime 2.181.0); the AI lawyer service of this commit on the same computer, with a stub instead of Gemini. For the logs: the live Supabase project and `aap-ai-lawyer` on Render |
+| CI or Integration checks run | Integration checks, input `all`, on `main` at `139ca18`: [52762161655](https://github.com/240956-hash/anonymous-assistance-platform/actions/runs/52762161655) and [52763052627](https://github.com/240956-hash/anonymous-assistance-platform/actions/runs/52763052627), both success |
 
 ## Test data
 
@@ -44,9 +46,9 @@ Requirements: NFR1, NFR2, NFR3. The matrix is Section 5 of
 | NFR2-N2, N6 | The other roles listen to every event of `requests` and `messages` while users write (matrix row 14) | No events | User B, specialist B, switched-off and admin: no events. **No session: events without data** | **fail** | Failure 1 |
 | Row 15 | User B sends a forged message event on the channel of A | It does not appear as a message | It did not appear | **pass** | Local script |
 | Row 18 | `POST /admin/specialists` as every role | Only the admin | 201 for the admin, 403 for the five other signed-in roles, 401 without a session | **pass** | Local run |
-| NFR3-N1 | Markers in requests, messages, phrases and questions, then a search of the local logs | Not found | Not found after valid requests | **pass** locally; live **blocked** until the review | Section "Local logs" |
+| NFR3-N1 | Markers in requests, messages, phrases and questions, then a search of the local logs | Not found | Not found after valid requests, locally and in the live logs | **pass** | Sections "Local logs" and "Logs of the live project" |
 | NFR3-N2 | Texts that are too long, broken bodies, wrong types | The error and the log do not repeat the text | The error never does. **The Postgres log does in two cases** | **fail** | Failure 2 |
-| NFR1-N1 | Logs and URLs are searched for the email, phone and position of a user | 0 findings | 0 findings. IP addresses: see "Remarks" | **pass** locally; live **blocked** until the review | Section "Local logs" |
+| NFR1-N1 | Logs and URLs are searched for the email, phone and position of a user | 0 findings | 0 findings locally. Live: no email of an app user, only UUIDs in the addresses; phone and position not reported separately. IP addresses: see "Remarks" | **pass** | Sections "Local logs" and "Logs of the live project" |
 
 ## Access matrix
 
@@ -142,7 +144,7 @@ anon can call no function and has no privilege on any table.
 | Migrations and pgTAP | `supabase db start`, `supabase test db` | 618 / 0 / 0 in 6 files; 518 of them in `role_matrix.test.sql` | pass |
 | pytest | `python -m pytest -q tests` in `ai-service/` | 153 / 0 / 0 | pass |
 | Integration scripts, local stack | `check-auth`, `check-chat`, `check-deletion`, `check-specialist` | all checks passed | pass |
-| Integration checks, live project | Actions → Integration checks, input `all` | | to be filled in |
+| Integration checks, live project | Actions → Integration checks, input `all`, two runs | both runs success | pass |
 
 ## Logs
 
@@ -178,15 +180,17 @@ service were searched.
 
 ## Logs of the live project
 
-To be filled in by the team member. The log retention of the free plans is
-short, so do it on the same day.
+Reviewed by a team member on 2026-12-30, on the day of the run. **Leaks: 0.**
 
-1. [ ] Actions → Integration checks → Run workflow, input `all`.
-       Link: …  Started: …  Finished: …
+1. [x] Actions → Integration checks → Run workflow, input `all`. Two runs, both
+       success: [52762161655](https://github.com/240956-hash/anonymous-assistance-platform/actions/runs/52762161655)
+       and [52763052627](https://github.com/240956-hash/anonymous-assistance-platform/actions/runs/52763052627).
+       Time of both: 18:42 to 18:49 (UTC+5), that is 13:42 to 13:49 UTC.
 2. [ ] Optional, for NFR3-N1: in the app, create a new account and send the
        marker `MARKER-AAP60-<4 digits>` in a request, in its chat and in a
-       question to the AI lawyer. Do not write the phrase of the account here.
-3. [ ] In every log below set the time from the start to the finish of the run.
+       question to the AI lawyer. Not reported as done; the texts of the
+       Integration checks were the markers.
+3. [x] The logs were read for the time of the runs.
 
 **What to search for.** Expected everywhere: 0 findings, except where the table
 says otherwise.
@@ -203,21 +207,21 @@ says otherwise.
 
 **Supabase Dashboard → Logs**
 
-| Log | What is normal there | Requests, messages | Questions | Phrase | Email | Position | Tokens | Date, who |
-|---|---|---|---|---|---|---|---|---|
-| API (API Gateway) | Paths with IDs. The column names `lat` and `lng` in the path of `safe_points`; `sb_publishable_` in the Realtime address: a public key | | | | | | | |
-| Postgres | Errors of the checks, such as `text must be 1 to 5000 characters` and `request is closed`, and statements with `$1`. A line `CONTEXT: JSON data` with a text is Failure 2 | | | | | | | |
-| Auth | User IDs, IP addresses and the email of `aap.lawyer` and `aap.psychologist`: staff test accounts. An email of an app user is a finding | | | | | | | |
-| Realtime | Connections and subscriptions | | | | | | | |
+| Log | What is normal there | Seen on 2026-12-30 | Result |
+|---|---|---|---|
+| API (API Gateway) | Paths with IDs. The column names `lat` and `lng` in the path of `safe_points`; `sb_publishable_` in the Realtime address: a public key | 195 lines together with Postgres. No texts of requests, messages or questions, no phrase, no `JSON data`, no `eyJ`, no email. The addresses hold only UUIDs. The key in the Realtime address is written as `apikey=REDACTED` | 0 leaks |
+| Postgres | Errors of the checks and statements with `$1`. A line `CONTEXT: JSON data` with a text is Failure 2 | Counted and searched together with API. Only general errors: `request is closed`, `text must be 1 to 5000 characters`, RLS, `permission denied` | 0 leaks |
+| Auth | User IDs, IP addresses and the email of `aap.lawyer` and `aap.psychologist`: staff test accounts. An email of an app user is a finding | Email only of `aap.lawyer@example.com` and `aap.psychologist@example.com`. Anonymous sign-ins: only the UUID. IP addresses of the GitHub Actions and Render servers | 0 leaks |
+| Realtime | Connections and subscriptions | Only service lines about start and stop | 0 leaks |
 
 **Render → service `aap-ai-lawyer` → Logs**
 
-| What to look at | Expected | Result | Date, who |
-|---|---|---|---|
-| Lines of the run | Only `POST /ask <status> <time>ms`, `GET /warmup …`, `GET /health …` and the start of the service | | |
-| The search strings above | 0 findings | | |
-| `Traceback` | None. If there is one, read it to the end: no question and no token | | |
-| `supabase.co`, `generativelanguage` | None: the request lines of the HTTP client are off | | |
+| What to look at | Expected | Seen on 2026-12-30 |
+|---|---|---|
+| Lines of the run | Only `POST /ask <status> <time>ms`, `GET /warmup …`, `GET /health …` and the start of the service | 10 lines `POST /ask`: 6 x 200, 2 x 401, 2 x 413. Only the method, path, status and time. uvicorn runs with `--no-access-log` |
+| The search strings above | 0 findings | No texts of questions |
+| `Traceback` | None. If there is one, read it to the end: no question and no token | None |
+| `supabase.co`, `generativelanguage` | None: the request lines of the HTTP client are off | Not reported separately |
 
 **Settings of the live database.** Dashboard → SQL Editor; the query only reads.
 
@@ -236,13 +240,15 @@ order by 1;
 
 | Setting | Expected | Seen |
 |---|---|---|
-| `log_statement` | `ddl` or `none` | |
-| `log_min_duration_statement` | `-1`. With another value Postgres also logs the parameters of slow statements, that is, the texts | |
-| `log_parameter_max_length_on_error` | `0` | |
-| `pgaudit.log` | `none` or no row | |
-| Tables | The 12 tables of the matrix, `rls` true, the other two columns false | |
+| `log_statement` | `ddl` or `none` | not reported |
+| `log_min_duration_statement` | `-1`. With another value Postgres also logs the parameters of slow statements, that is, the texts | `-1`, as expected |
+| `log_parameter_max_length_on_error` | `0` | not reported |
+| `pgaudit.log` | `none` or no row | not reported |
+| Tables | The 12 tables of the matrix, `rls` true, the other two columns false | not reported |
 
-Total findings in the live logs: …
+**Total leaks in the live logs: 0. The criterion is met.** The runs send no
+U+0000 and no broken JSON with `columns`, so this result does not close
+Failure 2.
 
 ## Failures
 
@@ -282,6 +288,11 @@ exist, but 22023 `request is closed` when it is closed: the trigger
 The ID is a random UUID that only the user and the specialist see, so this
 matters mostly for a specialist who no longer has the request.
 
+For the same task, a remark from the review of the live logs: `delete_request`
+for a foreign request answers HTTP 500 (`P0002`, `request not found`). 403 or
+404 would be correct. This is not a leak: by the code, a foreign request and one
+that does not exist give the same error, and nothing is deleted.
+
 ## Remarks
 
 Not failures of this task:
@@ -304,13 +315,17 @@ Not failures of this task:
 ## Conclusion
 
 Access matrix: 384 cells and 6 functions checked, foreign reads and changes: 0.
-Scenarios: 11. Passed: 9, two of them only locally. Failed: 2. Failure 3 is a
-side effect of a cell that itself passed.
+Scenarios: 11. Passed: 9. Failed: 2. Failure 3 is a side effect of a cell that
+itself passed.
+
+Logs: no leaks in Supabase and Render after Integration checks on 2026-12-30.
+The log criterion is met. Failures 1 to 3 go to separate tasks.
 
 What this run does not show:
 
-- The live project: its privileges, settings and logs. The local database is
-  built from the same migrations, but settings changed in the dashboard are not
-  in them.
+- The access matrix on the live project, its privileges and the settings marked
+  "not reported". The local database is built from the same migrations, but
+  settings changed in the dashboard are not in them.
+- Failures 1 and 2 on the live project: they were provoked only locally.
 - Logcat of a real build, the search of the APK for keys (SEC-N1) and the
   message with HTML in the specialist web (FR5-N5).

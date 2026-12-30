@@ -73,6 +73,16 @@ test.each<AccountStatus>(['checking', 'failed', 'ready'])(
   },
 );
 
+// The same screen as the yellow SOS level, open in the same states.
+test.each<AccountStatus>(['checking', 'failed', 'ready'])(
+  'the help points open while the account is %s',
+  async (status) => {
+    await show(status);
+    await press('Пункты помощи');
+    expect(mockRoutes).toEqual(['/help-points']);
+  },
+);
+
 // The materials are kept on the phone, so they too open without internet.
 test.each<AccountStatus>(['checking', 'failed', 'ready'])(
   'the materials open while the account is %s',

@@ -48,7 +48,7 @@ Requirements: NFR1, NFR2, NFR3. The matrix is Section 5 of
 | Row 18 | `POST /admin/specialists` as every role | Only the admin | 201 for the admin, 403 for the five other signed-in roles, 401 without a session | **pass** | Local run |
 | NFR3-N1 | Markers in requests, messages, phrases and questions, then a search of the local logs | Not found | Not found after valid requests, locally and in the live logs | **pass** | Sections "Local logs" and "Logs of the live project" |
 | NFR3-N2 | Texts that are too long, broken bodies, wrong types | The error and the log do not repeat the text | The error never does. **The Postgres log does in two cases** | **fail** | Failure 2 |
-| NFR1-N1 | Logs and URLs are searched for the email, phone and position of a user | 0 findings | 0 findings locally. Live: no email of an app user, only UUIDs in the addresses; phone and position not reported separately. IP addresses: see "Remarks" | **pass** | Sections "Local logs" and "Logs of the live project" |
+| NFR1-N1 | Logs and URLs are searched for the email, phone and position of a user | 0 findings | 0 findings, locally and in the live logs: no email of an app user, no phone numbers, no coordinates. IP addresses: see "Remarks" | **pass** | Sections "Local logs" and "Logs of the live project" |
 
 ## Access matrix
 
@@ -188,8 +188,8 @@ Reviewed by a team member on 2026-12-30, on the day of the run. **Leaks: 0.**
        Time of both: 18:42 to 18:49 (UTC+5), that is 13:42 to 13:49 UTC.
 2. [ ] Optional, for NFR3-N1: in the app, create a new account and send the
        marker `MARKER-AAP60-<4 digits>` in a request, in its chat and in a
-       question to the AI lawyer. Not reported as done; the texts of the
-       Integration checks were the markers.
+       question to the AI lawyer. **Not done.** The texts of the Integration checks
+       were the markers.
 3. [x] The logs were read for the time of the runs.
 
 **What to search for.** Expected everywhere: 0 findings, except where the table
@@ -221,7 +221,7 @@ says otherwise.
 | Lines of the run | Only `POST /ask <status> <time>ms`, `GET /warmup …`, `GET /health …` and the start of the service | 10 lines `POST /ask`: 6 x 200, 2 x 401, 2 x 413. Only the method, path, status and time. uvicorn runs with `--no-access-log` |
 | The search strings above | 0 findings | No texts of questions |
 | `Traceback` | None. If there is one, read it to the end: no question and no token | None |
-| `supabase.co`, `generativelanguage` | None: the request lines of the HTTP client are off | Not reported separately |
+| `supabase.co`, `generativelanguage` | None: the request lines of the HTTP client are off | None |
 
 **Settings of the live database.** Dashboard → SQL Editor; the query only reads.
 
@@ -240,11 +240,14 @@ order by 1;
 
 | Setting | Expected | Seen |
 |---|---|---|
-| `log_statement` | `ddl` or `none` | not reported |
+| `log_statement` | `ddl` or `none` | `ddl`, as expected |
 | `log_min_duration_statement` | `-1`. With another value Postgres also logs the parameters of slow statements, that is, the texts | `-1`, as expected |
-| `log_parameter_max_length_on_error` | `0` | not reported |
-| `pgaudit.log` | `none` or no row | not reported |
-| Tables | The 12 tables of the matrix, `rls` true, the other two columns false | not reported |
+| `log_parameter_max_length_on_error` | `0` | `0`, as expected |
+| `pgaudit.log` | `none` or no row | `none`, as expected |
+| Tables | The 12 tables of the matrix, `rls` true, the other two columns false | `rls` true for all tables of `public`. The columns `anon_select` and `auth_truncate`: not reported |
+
+A separate search of the Supabase logs for phone numbers and coordinates: 0
+findings.
 
 **Total leaks in the live logs: 0. The criterion is met.** The runs send no
 U+0000 and no broken JSON with `columns`, so this result does not close
@@ -254,9 +257,9 @@ Failure 2.
 
 | № | Scenario ID | What went wrong | YouTrack task | Checked again (date, commit, result) |
 |---|---|---|---|---|
-| 1 | NFR2-N2, row 14 | Realtime sends events about foreign rows to a client without a session | | |
-| 2 | NFR3-N2 | The Postgres log keeps a part of a text or a whole phrase if the body has `\u0000` or is broken JSON | | |
-| 3 | NFR2-N1, row 35 | A stranger who knows the ID of a request can learn that it is closed | | |
+| 1 | NFR2-N2, row 14 | Realtime sends events about foreign rows to a client without a session | AAP-83 | |
+| 2 | NFR3-N2 | The Postgres log keeps a part of a text or a whole phrase if the body has `\u0000` or is broken JSON | AAP-84 | |
+| 3 | NFR2-N1, row 35 | A stranger who knows the ID of a request can learn that it is closed; `delete_request` answers 500 for a foreign request | AAP-85 | |
 
 **1. Realtime without a session.** A client with only the publishable key
 subscribes to `requests` and `messages` and gets an event for every new message
@@ -288,7 +291,7 @@ exist, but 22023 `request is closed` when it is closed: the trigger
 The ID is a random UUID that only the user and the specialist see, so this
 matters mostly for a specialist who no longer has the request.
 
-For the same task, a remark from the review of the live logs: `delete_request`
+For the same task (AAP-85), a remark from the review of the live logs: `delete_request`
 for a foreign request answers HTTP 500 (`P0002`, `request not found`). 403 or
 404 would be correct. This is not a leak: by the code, a foreign request and one
 that does not exist give the same error, and nothing is deleted.
@@ -304,12 +307,39 @@ Not failures of this task:
 - **500 from the AI lawyer.** A question with half of a surrogate pair
   (`\ud800`) and a token with a letter outside ASCII give 500 and a traceback
   instead of 422 and 401. The traceback has neither the question nor the token.
+- **Integration checks leave test accounts in the live project.** From the code
+  of `mobile/scripts/check-*.mjs`; the scripts are not changed here:
+
+  | Script | `delete_my_account` | Left after a successful run | Left after an exception |
+  |---|---|---|---|
+  | `check-auth` | Never called | 1 registered account with an open request, 1 not registered | Every account created so far |
+  | `check-chat` | Never called | 2 registered | Every account created so far |
+  | `check-specialist` | Never called | 1 registered | The account, if already created |
+  | `check-deletion` | Called for users A and B at the end, not in `finally`; the result for B is not checked | 1 not registered: client C only signs out | A and B, if not deleted yet, and C |
+  | `check-ai` | Called in `finally`, the result is checked | None | None, unless the call itself fails |
+
+  One run of `all` leaves 6 anonymous accounts, 4 of them registered. Two runs
+  give 12 and 8, exactly what was counted after the run. A failed check alone
+  does not stop a script; an exception does. If the workflow is cancelled or
+  times out, even `finally` may not run.
+
+  Registered accounts have no time limit. Their closed requests are deleted 30
+  days after closing, but the open request of `check-auth` stays.
+
+  Proposal, for a separate task: in `check-auth`, `check-chat`,
+  `check-specialist` and `check-deletion`, put the checks in `try` and call
+  `delete_my_account` in `finally` for every registered account, with a check of
+  the result, as `check-ai` does. In `check-auth` the account moves from device
+  A to device B, so the cleanup must use the client that holds it. Delete the
+  registered test accounts that are already there once, by hand.
 
 ## After the run
 
 - [x] The local database and its data are deleted (`supabase stop --no-backup`)
-- [ ] The accounts that Integration checks leave in the live project are listed
-      or deleted: …
+- [x] The accounts that Integration checks leave in the live project are
+      counted: 12 anonymous accounts in `auth.users` in 24 hours, 8 of them
+      registered in `public.users`. `run_retention` deletes the 4 that are not
+      registered after 7 days. **The 8 registered ones stay**: see "Remarks"
 - [x] The protocol has no real personal data, passwords, codes or phrases
 
 ## Conclusion
@@ -319,13 +349,15 @@ Scenarios: 11. Passed: 9. Failed: 2. Failure 3 is a side effect of a cell that
 itself passed.
 
 Logs: no leaks in Supabase and Render after Integration checks on 2026-12-30.
-The log criterion is met. Failures 1 to 3 go to separate tasks.
+The log criterion is met. The failures have
+separate tasks: AAP-83, AAP-84 and AAP-85.
 
 What this run does not show:
 
-- The access matrix on the live project, its privileges and the settings marked
-  "not reported". The local database is built from the same migrations, but
-  settings changed in the dashboard are not in them.
+- The access matrix on the live project, and the table privileges there. The
+  live settings for logs and `rls` were checked and are as expected. The local
+  database is built from the same migrations, but settings changed in the
+  dashboard are not in them.
 - Failures 1 and 2 on the live project: they were provoked only locally.
 - Logcat of a real build, the search of the APK for keys (SEC-N1) and the
   message with HTML in the specialist web (FR5-N5).

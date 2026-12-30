@@ -29,9 +29,9 @@ export default function PlatformLayout() {
 
   // Without an account only the first-run screens open, and with one all the
   // others. While the server is asked about the account, or if there is no
-  // internet, a phone that is known to have one opens home and SOS (AAP-69);
-  // any other phone waits. The guides need no account and open in every
-  // state (AAP-71).
+  // internet, a phone that is known to have one opens home, SOS (AAP-69) and
+  // the kept materials (AAP-75); any other phone waits. The guides need no
+  // account and open in every state (AAP-71).
   const firstRun = status === 'none' || status === 'unconfirmed';
   const waiting = !known && !firstRun;
   // Where a screen that is closed now leads.
@@ -46,6 +46,7 @@ export default function PlatformLayout() {
           <Stack.Screen name="sos" options={{ title: 'SOS' }} />
           <Stack.Screen name="trusted-contact" options={{ title: 'Доверенный контакт' }} />
           <Stack.Screen name="help-points" options={{ title: 'Пункты помощи' }} />
+          <Stack.Screen name="resources" options={{ title: 'Материалы' }} />
         </Stack.Protected>
         <Stack.Protected guard={status === 'ready'} redirectTo={fallback}>
           <Stack.Screen name="new-request" options={{ title: 'Новое обращение' }} />

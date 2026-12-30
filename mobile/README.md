@@ -85,6 +85,14 @@ run a native build on an emulator (JDK 17 and the Android SDK are needed), run
 `npx expo run:android`. It also rewrites the `android` and `ios` scripts in
 `package.json`: do not commit that change.
 
+The materials (AAP-75) are the published podcasts, books and articles of
+`resources`, downloaded in full and kept in AsyncStorage in the same way; the
+type is filtered on the phone. «Материалы» on the home screen opens without
+internet too. A link never opens inside the app: a warning first says that the
+page opens in the browser and stays in its history, and only «Открыть в
+браузере» there opens it. The browser takes the platform to the background, so
+it locks, as with SOS, and the code is needed to come back.
+
 When testing SOS, never start a call to these numbers: check only that the
 dialer opens with the number.
 
